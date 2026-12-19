@@ -1,0 +1,159 @@
+# FraudPakad × Bolna 🛡️
+
+[![tests](https://github.com/suraj-sloth/FraudPakad-Bolna/actions/workflows/tests.yml/badge.svg)](https://github.com/suraj-sloth/FraudPakad-Bolna/actions/workflows/tests.yml)
+
+**Scam call? Add us to the call. We'll warn you on the call, and tell your family.**
+
+A [Bolna](https://bolna.ai) voice agent that you merge into a suspicious phone call, the same way you'd add a family member.
+It listens, recognises the scam *script*, **says the warning out loud on the call**, and alerts your family on Telegram while the call is still going.
+
+<p align="center"><img src="docs/telegram-alert.png" alt="FraudPakad Telegram bot: onboarding, protecting Papa, then a live scam alert for a UPI refund scam" width="640"></p>
+<p align="center"><sub>The family's Telegram view from the first FraudPakad build: Papa merges FraudPakad into a call, and his child gets a scam alert about a minute later. Phone numbers blurred.</sub></p>
+
+## Why it works
+
+- **A cloned voice doesn't help the scammer: we judge the *intent*, not the voice.**
+  Voice clones get better every month, but the scam script stays the same: an authority claim, a threat, secrecy, then "pay now".
+  The Bolna agent's LLM reads what the caller is trying to make you do, so a perfect clone of your son's voice asking for an urgent UPI transfer still gets flagged.
+- **It speaks up on the call.** A Telegram message can go unread, but a voice saying *"FraudPakad warning: this is a scam, don't pay, hang up"* can't.
+  It also tells the scammer they've been caught.
+- **The family is told in real time.** Scammers depend on isolation ("don't tell anyone, stay on the line"). The family gets a 🟡 heads-up, then a 🚨 alert, *during* the call.
+- **Nothing to install, built for scared parents.** *Add call → FraudPakad → Merge*, or tap **📞 Call me now** in Telegram and merge the call that rings.
+- **One platform for the voice side.** Bolna provides the phone number, the live speech-to-text, the LLM, the voice and the outbound call-me.
+  Our server is one small Python process (FastAPI + SQLite) on a home thin client. It only receives Bolna's tool calls and webhooks and sends Telegram messages.
+
+> Built at the Bolna hackathon, from [FraudPakad](https://github.com/suraj-sloth/FraudPakad) (Fraud Shield hackathon, Dec 2026), whose Twilio + Sarvam pipeline is replaced here by a single Bolna agent.
+> Telegram bot: [@FraudPakadBot](https://t.me/FraudPakadBot)
+
+---
+
+## How someone uses it
+
+1. A suspicious call comes in: "digital arrest", a fake CBI officer, a seized parcel, KYC, a "wrong UPI transfer".
+2. They add FraudPakad to the call:
+   - **They dial us:** tap **Add call**, dial the FraudPakad number, tap **Merge**.
+   - **We call them:** tap **📞 Call me now** in the bot (or `/callme`), answer, tap **Merge**.
+3. The agent says once, *"FraudPakad is listening"*, then stays quiet while both people talk.
+4. When the agent's LLM sees a scam forming, it calls FraudPakad's `report_scam_risk` tool:
+   - **🟡 Suspicious:** the family gets a heads-up on Telegram. The agent stays silent.
+   - **🚨 Scam:** the family gets the full alert (red flags plus a one-line roast of the scammer's script),
+     and the tool's reply tells the agent to **speak the warning on the call**, in Hindi and English.
+   - **Call ends:** Bolna's webhook tells us, and the family gets a summary and a reminder to call **1930** if money was sent.
+
+## Protecting a parent (2 minutes)
+
+1. Open [@FraudPakadBot](https://t.me/FraudPakadBot), tap **Start**, then **📱 Share my number**.
+2. Add a parent with `/add 98765 43210 Papa`, or send their contact card. The website dashboard works too, after **Log in with Telegram**.
+3. Save the FraudPakad number in the parent's phone as "FraudPakad" and show them: *Add call → FraudPakad → Merge*.
+
+Bot commands: `/start`, `/add`, `/list`, `/remove`, `/callme`, `/login`, `/help`.
+
+---
+
+## Architecture
+
+```
+ Papa's phone ──Add call + Merge──► Bolna number ──► Bolna agent "FraudPakad Guardian"
+      ▲    (or "Call me now": POST api.bolna.ai/call)      speech-to-text → LLM (scam prompt) → voice
+      │                                                    │                      │
+      │◄──────────── spoken warning on the call ───────────┘                      │
+      │                                       report_scam_risk tool ──POST /bolna/tool/report──┐
+      │                                       execution webhook ─────POST /bolna/webhook/{s}──┤
+      │                                                                                       ▼
+      └───────── Telegram: advice to Papa, 🟡/🚨 alerts to family ◄── FraudPakad (FastAPI + SQLite)
+```
+
+| Piece | Where | Notes |
+|---|---|---|
+| Agent prompt | `bolna/agent_prompt.md` | Silent-listener behaviour, Indian scam patterns, risk levels, when to call the tool. Uses Bolna's auto-injected `{{from_number}}`, `{{to_number}}` and `{call_sid}`. |
+| Tool | `bolna/report_scam_risk.json` | Bolna custom function (`custom_task`, POST with a Bearer secret). Its JSON reply tells the agent whether to stay silent or speak the warning. |
+| Tool endpoint | `server.py` `/bolna/tool/report` | Works out which number is the protected person (not our own Bolna numbers, preferably a subscriber), applies the verdict (it never steps down), sends Telegram alerts once per level. |
+| Call lifecycle | `server.py` `/bolna/webhook/{secret}` | Bolna execution webhook: `in-progress` starts the call, terminal statuses end it, store the transcript and send the family summary once. |
+| Caller lookup | `server.py` `/bolna/caller` | Optional inbound "internal API" data source, so the prompt knows the protected person's name. |
+| Call-me | `accounts.py` `bolna_call()` | `POST /call` with the agent id, the user's number and their name as `user_data`. |
+| Accounts and bot | `accounts.py` | Telegram bot, contact sharing, parents, website login (Login Widget or one-time bot link), dashboard. |
+| Agent setup | `scripts/bolna_setup.py` | Creates the agent through Bolna's API from the two files above, and links the inbound number. |
+
+---
+
+## Running it
+
+Requires Python 3.10+.
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env    # fill in PUBLIC_HOST, TELEGRAM_BOT_TOKEN, BOLNA_API_KEY, and random secrets
+.venv/bin/uvicorn server:app --host 127.0.0.1 --port 8001 --proxy-headers
+```
+
+Expose it over public HTTPS so Bolna and Telegram can reach it. We use Tailscale Funnel (Telegram webhooks accept ports 443, 80, 88 and 8443):
+
+```bash
+sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8001
+```
+
+### Set up the Bolna agent
+
+```bash
+.venv/bin/python scripts/bolna_setup.py check            # the key works, wallet balance
+.venv/bin/python scripts/bolna_setup.py create           # prints BOLNA_AGENT_ID → put it in .env
+.venv/bin/python scripts/bolna_setup.py numbers          # your Bolna numbers and their ids
+.venv/bin/python scripts/bolna_setup.py link <number-id> # that number now answers with the agent → FRAUD_SHIELD_NUMBER
+```
+
+`create --dry-run` prints the full agent body (with the secret masked). The script never prints your key or secret.
+
+**Or in the dashboard:** create an agent, paste `bolna/agent_prompt.md` as the prompt, and add a custom function from
+`python scripts/bolna_setup.py tool-json` (replace the token placeholder with your `BOLNA_SECRET`).
+Then set the agent webhook to `https://PUBLIC_HOST/bolna/webhook/<BOLNA_SECRET>` and turn off "check if user is online".
+Optionally, under **Inbound → Use your internal APIs**, set `https://PUBLIC_HOST/bolna/caller` with your `BOLNA_SECRET` as the token.
+
+For the one-click **Log in with Telegram** widget, set BotFather `/setdomain` to your host.
+
+### Testing without a phone
+
+```bash
+curl -X POST "https://PUBLIC_HOST/api/simulate?admin=$ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{
+  "caller": "+919876543210", "risk": "scam", "scam_type": "Digital arrest (fake CBI)",
+  "red_flags": "claims CBI ; threatens arrest ; demands Rs 50,000", "relative_summary": "Caller says he is CBI and wants money.",
+  "victim_advice_hi": "यह फ्रॉड है। फ़ोन काटें।", "victim_advice_en": "This is a scam. Hang up."}'
+```
+
+This runs the same path as a real `report_scam_risk` tool call. To see every call live, open `/live?admin=$ADMIN_TOKEN`.
+Logged-in users see only the calls of numbers they protect.
+
+### Automated tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q tests
+```
+
+The tests run offline in under a second (Telegram and Bolna are faked, and each test gets a fresh SQLite DB). They cover:
+- **Bolna tool:** the secret, JSON, form and GET bodies, string tool params, bad risk values, and inbound versus call-me direction.
+- **Agent instructions:** what the agent is told to say at each risk level.
+- **Webhook lifecycle:** start, report, end, exactly one summary across several terminal webhooks, and matching calls when ids differ.
+- **Alerts:** escalation, never downgrading, and exactly one alert per level.
+- **What we send Bolna:** the call-me request, and the agent body (the setup script never prints the secret).
+- **Privacy, auth and the bot.**
+- **Accessibility:** WCAG AA contrast, labels, `lang="hi"` on Hindi text, headings, landmarks and the live region.
+
+---
+
+## Roadmap
+
+- **WhatsApp voice and video calls.** Bolna agents can answer WhatsApp numbers, and most "digital arrest" scams happen on WhatsApp video.
+- **Deepfake liveness challenges.** The agent asks the caller to do something a real-time clone can't: hum low to high, or answer a family question.
+- **More Indian languages** with Bolna's multilingual agents, switching language mid-call.
+- **One-tap reporting** to Sanchar Saathi (Chakshu) and cybercrime.gov.in, prefilled from the call summary.
+- **Family-group alerts** with a "who's calling Papa?" button.
+
+## Privacy
+
+FraudPakad only listens when the user merges it into a call.
+The call runs on our Bolna agent, so Bolna processes the audio and keeps the call record in our Bolna account.
+Our server keeps the transcript in memory for at most an hour, and stores only Telegram chat IDs and the numbers each user chooses to protect.
+
+## If you've already been scammed
+
+Call **1930** (National Cyber Crime Helpline) immediately, or report at [cybercrime.gov.in](https://cybercrime.gov.in). The first hour matters most.

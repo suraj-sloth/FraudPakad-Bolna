@@ -1,0 +1,81 @@
+{
+  "name": "report_scam_risk",
+  "description": "Call this the moment the conversation turns suspicious, and again when it becomes a clear scam: someone claiming to be police, CBI, ED, customs, TRAI, RBI, a bank, a courier or a family member in trouble, combined with threats, urgency, secrecy, or a request for money, UPI transfer, OTP, PIN, remote-access apps or screen sharing. It alerts the protected person's family on Telegram and tells you what to say. Never call it for an ordinary conversation, and never twice at the same risk level.",
+  "pre_call_message": "",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "risk": {
+        "type": "string",
+        "enum": [
+          "suspicious",
+          "scam"
+        ],
+        "description": "suspicious = warning signs, not conclusive yet; scam = clear scam script or a pressured request for money, OTP or remote access"
+      },
+      "scam_type": {
+        "type": "string",
+        "description": "Short label, e.g. Digital arrest (fake CBI)"
+      },
+      "red_flags": {
+        "type": "string",
+        "description": "Up to 5 short phrases separated by ' ; '"
+      },
+      "relative_summary": {
+        "type": "string",
+        "description": "One sentence for a family member: what is happening and what the caller wants"
+      },
+      "victim_advice_hi": {
+        "type": "string",
+        "description": "One or two calm sentences in Hindi the protected person can act on now"
+      },
+      "victim_advice_en": {
+        "type": "string",
+        "description": "The same advice in English"
+      },
+      "scammer_roast": {
+        "type": "string",
+        "description": "One witty Hinglish line mocking the scammer's script (never the victim)"
+      },
+      "from_number": {
+        "type": "string",
+        "description": "Number that started the call"
+      },
+      "to_number": {
+        "type": "string",
+        "description": "Number that received the call"
+      },
+      "call_sid": {
+        "type": "string",
+        "description": "Unique id of this phone call"
+      }
+    },
+    "required": [
+      "risk",
+      "scam_type",
+      "red_flags",
+      "relative_summary",
+      "victim_advice_hi",
+      "victim_advice_en"
+    ]
+  },
+  "key": "custom_task",
+  "value": {
+    "method": "POST",
+    "url": "https://PUBLIC_HOST/bolna/tool/report",
+    "api_token": "Bearer BOLNA_SECRET",
+    "headers": {},
+    "param": {
+      "risk": "%(risk)s",
+      "scam_type": "%(scam_type)s",
+      "red_flags": "%(red_flags)s",
+      "relative_summary": "%(relative_summary)s",
+      "victim_advice_hi": "%(victim_advice_hi)s",
+      "victim_advice_en": "%(victim_advice_en)s",
+      "scammer_roast": "%(scammer_roast)s",
+      "from_number": "%(from_number)s",
+      "to_number": "%(to_number)s",
+      "call_sid": "%(call_sid)s"
+    }
+  }
+}
