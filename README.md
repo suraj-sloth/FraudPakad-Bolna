@@ -1,4 +1,6 @@
-# FraudPakad × Bolna 🛡️
+<p align="center"><img src="static/logo.svg" alt="FraudPakad logo: a red shield with the letters FP" width="96"></p>
+
+# FraudPakad × Bolna
 
 [![tests](https://github.com/suraj-sloth/FraudPakad-Bolna/actions/workflows/tests.yml/badge.svg)](https://github.com/suraj-sloth/FraudPakad-Bolna/actions/workflows/tests.yml)
 

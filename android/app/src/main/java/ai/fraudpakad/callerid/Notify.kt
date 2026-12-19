@@ -47,7 +47,7 @@ object Notify {
             else -> "$shown · Not in your contacts. Sounds like a scam? Tap Shield, answer our call, then tap Merge."
         }
         val b = Notification.Builder(c, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_stat_fp)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
@@ -77,7 +77,7 @@ object Notify {
             PendingIntent.FLAG_IMMUTABLE
         )
         val b = Notification.Builder(c, ALERTS)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_stat_fp)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
@@ -91,7 +91,7 @@ object Notify {
     /** Replaces the incoming-call notification with the outcome of Shield / Report. */
     fun status(c: Context, number: String, title: String, text: String) {
         val b = Notification.Builder(c, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_stat_fp)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))

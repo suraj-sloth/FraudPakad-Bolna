@@ -516,7 +516,7 @@ code{background:#0f1115;border:1px solid #333a45;border-radius:6px;padding:1px 6
 
 PWA_HEAD = (
     '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">'
-    '<link rel="icon" href="/static/icon-192.png"><link rel="apple-touch-icon" href="/static/icon-192.png">'
+    '<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="icon" href="/static/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">'
 )
 PWA_JS = """<script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
@@ -579,7 +579,7 @@ async def landing(request: Request) -> Response:
     if session_user(request):
         return RedirectResponse("/me", status_code=303)
     body = f"""
-<header class="row" style="border:0"><div class="brand"><span aria-hidden="true">🛡️</span> FraudPakad</div>
+<header class="row" style="border:0"><div class="brand"><img src="/static/logo.svg" alt="" width="28" height="28" style="vertical-align:-6px"> FraudPakad</div>
 <a class="btn" style="padding:10px 16px;font-size:16px" href="#signin">Sign in</a></header>
 
 <h1>Scam call? Add us to the call.</h1>
@@ -723,7 +723,7 @@ async def me(request: Request, msg: str = "") -> Response:
     )
     note = f'<div class="card" role="status" style="background:#14301f">{html.escape(msg)}</div>' if msg else ""
     body = f"""
-<header class="row" style="border:0"><div class="brand"><span aria-hidden="true">🛡️</span> FraudPakad</div>
+<header class="row" style="border:0"><div class="brand"><img src="/static/logo.svg" alt="" width="28" height="28" style="vertical-align:-6px"> FraudPakad</div>
 <nav aria-label="Account"><button id="install" class="btn gray" hidden style="padding:10px 16px;font-size:16px">Install app</button>
 &nbsp;<a class="tap" href="/logout">Log out</a></nav></header>
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">

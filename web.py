@@ -307,7 +307,7 @@ self.addEventListener('push', e => {
   let d = {title: 'FraudPakad', body: '', url: '/me'};
   try { d = Object.assign(d, e.data.json()); } catch (_) {}
   e.waitUntil(self.registration.showNotification(d.title, {
-    body: d.body, icon: '/static/icon-192.png', badge: '/static/icon-192.png',
+    body: d.body, icon: '/static/icon-192.png', badge: '/static/badge-96.png',
     data: {url: d.url}, requireInteraction: d.title.includes('ALERT'), vibrate: [300, 100, 300]
   }));
 });

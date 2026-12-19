@@ -9,9 +9,11 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -63,7 +65,15 @@ class MainActivity : Activity() {
 
     private fun render() {
         root.removeAllViews()
-        root.addView(text("🛡️ FraudPakad", 28f, bold = true).apply { isAccessibilityHeading = true })
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_logo)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
+            addView(text("FraudPakad", 28f, bold = true).apply { isAccessibilityHeading = true })
+        })
         if (Prefs.signedIn(this)) renderHome() else renderSignIn()
         (status.parent as? LinearLayout)?.removeView(status)
         root.addView(status, if (Prefs.signedIn(this)) 3 else root.childCount)

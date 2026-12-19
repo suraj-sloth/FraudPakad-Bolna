@@ -392,7 +392,7 @@ async def api_calls(request: Request) -> list[dict]:
     return out
 
 
-LIVE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+LIVE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <title>FraudPakad · Live calls</title>
 <style>
@@ -408,7 +408,7 @@ a{color:#7cc4ff;text-decoration:underline;display:inline-block;padding:10px 4px}
 .advice{font-size:18px;margin-top:10px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style></head><body>
-<header><h1><span aria-hidden="true">🛡️</span> FraudPakad · live calls</h1><nav aria-label="Account"><a href="/me">My numbers</a></nav></header>
+<header><h1><img src="/static/logo.svg" alt="" width="28" height="28" style="vertical-align:-6px"> FraudPakad · live calls</h1><nav aria-label="Account"><a href="/me">My numbers</a></nav></header>
 <main id="calls" aria-busy="false"><p>Waiting for calls…</p></main>
 <div id="announce" class="sr" role="status" aria-live="polite"></div>
 <script>
