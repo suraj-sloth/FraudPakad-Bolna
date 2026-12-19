@@ -186,6 +186,7 @@ async def setup_telegram() -> None:
             {"command": "remove", "description": "Stop protecting a number"},
             {"command": "callme", "description": "FraudPakad calls you, merge it into the suspicious call"},
             {"command": "login", "description": "Get a link to the website"},
+            {"command": "app", "description": "Pair the FraudPakad Caller ID Android app"},
             {"command": "help", "description": "How it works"},
         ],
     )
@@ -220,7 +221,8 @@ HELP = (
     "• /list: numbers you protect\n"
     "• /remove +91XXXXXXXXXX\n"
     "• /callme: we call you, you merge us into the suspicious call\n"
-    "• /login: open your dashboard on the website"
+    "• /login: open your dashboard on the website\n"
+    "• /app: pair the FraudPakad Caller ID Android app"
 )
 
 LOGIN_TOKENS: dict[str, tuple[int, float]] = {}
@@ -382,6 +384,12 @@ async def handle_update(update: dict) -> None:
     elif cmd == "/login":
         if config.PUBLIC_HOST:
             await tg_send(chat_id, f"🔐 Your login link (valid 10 min):\n{login_link(chat_id)}")
+    elif cmd == "/app":
+        import app_api  # imported here: app_api imports this module
+        await tg_send(chat_id, (
+            f"📱 FraudPakad Caller ID: pairing code\n\n{app_api.pair_code(chat_id)}\n\n"
+            f"Server: https://{config.PUBLIC_HOST}\nValid 10 minutes. Type both into the app."
+        ))
     else:
         await tg_send(chat_id, HELP + "\n\n" + how_to_use())
 

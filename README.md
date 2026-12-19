@@ -40,13 +40,32 @@ It listens, recognises the scam *script*, **says the warning out loud on the cal
      and the tool's reply tells the agent to **speak the warning on the call**, in Hindi and English.
    - **Call ends:** Bolna's webhook tells us, and the family gets a summary and a reminder to call **1930** if money was sent.
 
+## Android app: FraudPakad Caller ID
+
+A Truecaller-style caller ID app in [`android/`](android/).
+
+- **Every unknown incoming call is checked** against the numbers FraudPakad has caught, before the phone rings.
+  This uses Android's call-screening role, the one Truecaller uses.
+  - A known scam number shows **⚠️ Reported SCAM number**, and can be blocked automatically.
+  - Any other unknown number gets a notification with **🛡️ Shield this call**. Tapping it rings you with the Bolna agent, and you tap **Merge**.
+- **The network effect:** when the Bolna agent confirms a scam on a shielded call, the server learns the scammer's number from the app.
+  That number is then flagged on **every** FraudPakad phone, and the family alert says so.
+  User reports count too: two reports flag a number.
+- **What it doesn't do:** the app never hears the call. Android reserves call audio for system apps.
+  So FraudPakad joins as a call participant, through the Bolna agent, instead of spying on the call.
+- **Setup:**
+  1. Install the APK from the [`apk-latest` release](https://github.com/suraj-sloth/FraudPakad-Bolna/releases/tag/apk-latest). GitHub Actions builds it on every push.
+  2. Send `/app` to the bot, and type the server address and the 6-digit code into the app.
+  3. Make FraudPakad your caller ID & spam app.
+- **Server API:** `app_api.py`. Pairing gives each device its own token, stored hashed. The endpoints are `/api/app/lookup`, `/api/app/shield` and `/api/app/report`.
+
 ## Protecting a parent (2 minutes)
 
 1. Open [@FraudPakadBot](https://t.me/FraudPakadBot), tap **Start**, then **📱 Share my number**.
 2. Add a parent with `/add 98765 43210 Papa`, or send their contact card. The website dashboard works too, after **Log in with Telegram**.
 3. Save the FraudPakad number in the parent's phone as "FraudPakad" and show them: *Add call → FraudPakad → Merge*.
 
-Bot commands: `/start`, `/add`, `/list`, `/remove`, `/callme`, `/login`, `/help`.
+Bot commands: `/start`, `/add`, `/list`, `/remove`, `/callme`, `/login`, `/app`, `/help`.
 
 ---
 
@@ -135,6 +154,7 @@ The tests run offline in under a second (Telegram and Bolna are faked, and each 
 - **Webhook lifecycle:** start, report, end, exactly one summary across several terminal webhooks, and matching calls when ids differ.
 - **Alerts:** escalation, never downgrading, and exactly one alert per level.
 - **What we send Bolna:** the call-me request, and the agent body (the setup script never prints the secret).
+- **Android app API:** pairing works once, tokens are stored hashed, the shield-then-scam flow flags the number, suspicious calls don't, and one user report isn't enough.
 - **Privacy, auth and the bot.**
 - **Accessibility:** WCAG AA contrast, labels, `lang="hi"` on Hindi text, headings, landmarks and the live region.
 

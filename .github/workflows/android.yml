@@ -1,0 +1,40 @@
+name: android
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Build debug APK
+        run: gradle -p android assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FraudPakad-CallerID-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish as the "apk-latest" release (direct download on a phone)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk FraudPakad-CallerID.apk
+          gh release delete apk-latest -y --cleanup-tag || true
+          gh release create apk-latest FraudPakad-CallerID.apk --prerelease \
+            --title "FraudPakad Caller ID (latest build)" \
+            --notes "Debug build of ${GITHUB_SHA::7}. On your Android phone: download the APK, allow installs from your browser, open it. Updating? Uninstall the previous build first (each CI build is signed with a fresh debug key)."

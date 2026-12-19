@@ -29,6 +29,7 @@ log = logging.getLogger("fraudpakad")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # its request log would print the bot token
 
 import accounts  # noqa: E402
+import app_api  # noqa: E402
 import config  # noqa: E402
 from accounts import tg_send  # noqa: E402
 
@@ -36,12 +37,14 @@ from accounts import tg_send  # noqa: E402
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     accounts.init_db()
+    app_api.init_db()
     await accounts.setup_telegram()
     yield
 
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(accounts.router)
+app.include_router(app_api.router)
 
 RISK_RANK = {"none": 0, "safe": 0, "suspicious": 1, "scam": 2}
 TERMINAL = {"completed", "call-disconnected", "no-answer", "busy", "failed", "canceled", "stopped", "error",
@@ -183,6 +186,9 @@ async def maybe_alert(call: Call) -> int:
     if v is None or RISK_RANK[v.risk] <= RISK_RANK[call.alerted]:
         return len(watchers)
     call.alerted = v.risk
+    scammer = app_api.on_agent_verdict(call.caller, v.risk, v.scam_type)
+    if scammer:
+        log.info("[%s] scammer number added to the shared list", call.sid[-6:])
     flags = "\n".join(f"• {f}" for f in v.red_flags[:5])
     jobs = []
     if v.risk == "suspicious":
@@ -203,6 +209,7 @@ async def maybe_alert(call: Call) -> int:
                 f"{label} ({call.caller}) is on a likely SCAM call RIGHT NOW.\n"
                 f"Type: {v.scam_type}\n\n{v.relative_summary}\n\n"
                 f"Red flags:\n{flags}\n\n"
+                + (f"📵 Scammer's number {scammer} is now flagged for every FraudPakad user.\n\n" if scammer else "")
                 + (f"🔥 Roast: {v.scammer_roast}\n\n" if v.scammer_roast else "")
                 + f"🗣️ FraudPakad is warning {label} on the call right now.\n"
                 f"👉 Call {label} on {call.caller} and ask them to hang up. Do not let them pay or share OTP.\n"
