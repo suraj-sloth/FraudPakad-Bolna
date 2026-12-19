@@ -98,6 +98,9 @@ async def call_with_code(phone: str, code: str) -> tuple[bool, str]:
         return False, "Couldn't place the call. Try again."
     if r.status_code >= 300:
         log.error("otp call %s: %s", r.status_code, r.text[:300])
+        if "verified phone numbers" in r.text:
+            return False, ("FraudPakad's Bolna account is on a trial, so it can only call numbers verified in the "
+                           "Bolna dashboard. Verify this number there, then try again.")
         return False, "Couldn't place the call. Try again in a minute."
     return True, ""
 
