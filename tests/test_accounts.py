@@ -123,7 +123,7 @@ def test_bot_login_link_is_one_time(sent):
 # ---------------------------------------------------------------- call-me
 
 
-def test_callme_only_rings_own_or_watched_numbers(monkeypatch):
+def test_callme_only_rings_your_own_number(monkeypatch):
     rung = []
 
     async def fake_call(to):
@@ -132,11 +132,12 @@ def test_callme_only_rings_own_or_watched_numbers(monkeypatch):
 
     monkeypatch.setattr(accounts, "bolna_call", fake_call)
     accounts.upsert_user(7, "Me", None)
-    assert "Share your number first" in asyncio.run(accounts.call_me(7))
-    assert "only call your own number" in asyncio.run(accounts.call_me(7, "+919111111111"))
+    assert "Add your own number first" in asyncio.run(accounts.call_me(7))
 
     accounts.set_own_phone(7, "+919000000007")
-    assert "Calling +919000000007" in asyncio.run(accounts.call_me(7))
+    accounts.add_watch(7, "+919111111111", "Papa")
+    assert "only call your own number" in asyncio.run(accounts.call_me(7, "+919111111111"))
+    assert "is calling +919000000007" in asyncio.run(accounts.call_me(7))
     assert "try again in" in asyncio.run(accounts.call_me(7))  # cooldown
     assert rung == ["+919000000007"]
 

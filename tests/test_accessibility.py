@@ -133,8 +133,10 @@ def test_hindi_text_is_marked_as_hindi(pages):
         assert not devanagari.search(text_outside_hi), f"{name}: Hindi text without lang=hi"
 
 
-def test_telegram_login_iframe_gets_a_title(pages):
-    assert "f.title='Log in with Telegram'" in pages["landing"]
+def test_sign_in_status_and_push_status_are_announced(pages):
+    assert 'id="otp-status" role="status" aria-live="polite"' in pages["landing"]
+    assert 'id="push-status" role="status" aria-live="polite"' in pages["dashboard"]
+    assert 'autocomplete="one-time-code"' in pages["landing"]
 
 
 def test_live_page_announces_changes_politely(pages):

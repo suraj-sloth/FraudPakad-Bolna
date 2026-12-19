@@ -4,11 +4,11 @@ Flow:
   The user merges the FraudPakad (Bolna) number into a suspicious call, or taps "Call me now" and we ring them.
   -> a Bolna voice agent joins: Bolna's speech-to-text transcribes, Bolna's LLM judges the scam intent
   -> on "suspicious" / "scam" the agent calls our tool POST /bolna/tool/report
-       -> Telegram: 🟡 heads-up / 🚨 alert to the family watching that number, calm advice to the person
+       -> alerts (Web Push to the PWA; Telegram if enabled): 🟡 heads-up / 🚨 alert to the family, advice to the person
        -> the tool's reply tells the agent to speak the warning out loud on the call (scam only)
   -> Bolna's execution webhook POST /bolna/webhook/{secret} tells us when the call starts and ends
        -> end-of-call summary to the family
-  -> website: landing page, Telegram login, manage numbers (accounts.py); live view at /live
+  -> PWA: phone sign-in by voice code, push alerts (web.py), numbers + Shield (accounts.py); live view at /live
 
 Run:  uvicorn server:app --host 127.0.0.1 --port 8001
 """
@@ -31,13 +31,15 @@ logging.getLogger("httpx").setLevel(logging.WARNING)  # its request log would pr
 import accounts  # noqa: E402
 import app_api  # noqa: E402
 import config  # noqa: E402
-from accounts import tg_send  # noqa: E402
+import web  # noqa: E402
+from web import notify  # noqa: E402
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     accounts.init_db()
     app_api.init_db()
+    web.init_db()
     await accounts.setup_telegram()
     yield
 
@@ -45,6 +47,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 app.include_router(accounts.router)
 app.include_router(app_api.router)
+app.include_router(web.router)
 
 RISK_RANK = {"none": 0, "safe": 0, "suspicious": 1, "scam": 2}
 TERMINAL = {"completed", "call-disconnected", "no-answer", "busy", "failed", "canceled", "stopped", "error",
@@ -193,7 +196,7 @@ async def maybe_alert(call: Call) -> int:
     jobs = []
     if v.risk == "suspicious":
         for chat_id, label in watchers:
-            jobs.append(tg_send(chat_id, (
+            jobs.append(notify(chat_id, (
                 f"🟡 FraudPakad heads-up\n\n"
                 f"{label} ({call.caller}) is on a call with some warning signs.\n"
                 f"{v.relative_summary}\n\n"
@@ -204,7 +207,7 @@ async def maybe_alert(call: Call) -> int:
             )))
     if v.risk == "scam":
         for chat_id, label in watchers:
-            jobs.append(tg_send(chat_id, (
+            jobs.append(notify(chat_id, (
                 f"🚨 FRAUDPAKAD ALERT\n\n"
                 f"{label} ({call.caller}) is on a likely SCAM call RIGHT NOW.\n"
                 f"Type: {v.scam_type}\n\n{v.relative_summary}\n\n"
@@ -218,7 +221,7 @@ async def maybe_alert(call: Call) -> int:
     icon = "🔴" if v.risk == "scam" else "🟡"
     for chat_id in victims:
         roast = f"\n\n🔥 {v.scammer_roast}" if v.scammer_roast and v.risk == "scam" else ""
-        jobs.append(tg_send(chat_id, f"{icon} {v.victim_advice_hi}\n\n{v.victim_advice_en}{roast}"))
+        jobs.append(notify(chat_id, f"{icon} {v.victim_advice_hi}\n\n{v.victim_advice_en}{roast}"))
     log.info("[%s] alerting %d victim(s), %d watcher(s)", call.sid[-6:], len(victims), len(watchers))
     await asyncio.gather(*jobs)
     return len(watchers)
@@ -227,7 +230,7 @@ async def maybe_alert(call: Call) -> int:
 async def notify_listening(call: Call) -> None:
     victims, _ = accounts.recipients(call.caller)
     await asyncio.gather(*(
-        tg_send(cid, "🛡️ FraudPakad is listening to your call. Keep talking normally. "
+        notify(cid, "🛡️ FraudPakad is listening to your call. Keep talking normally. "
                      "Don't share OTP or send money.\nFraudPakad आपकी कॉल सुन रहा है। OTP या पैसे न दें।")
         for cid in victims
     ))
@@ -239,7 +242,7 @@ async def send_call_summary(call: Call) -> None:
     _, watchers = accounts.recipients(call.caller)
     mins = (time.time() - call.started) / 60
     await asyncio.gather(*(
-        tg_send(chat_id, (
+        notify(chat_id, (
             f"ℹ️ FraudPakad: {label}'s call ended after {mins:.1f} min.\n"
             f"Final verdict: {call.verdict.risk.upper()}: {call.verdict.scam_type}.\n"
             f"Please check on them. If money was sent, call 1930 immediately (the first hour matters)."

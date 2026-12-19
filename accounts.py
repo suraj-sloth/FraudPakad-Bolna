@@ -161,10 +161,15 @@ async def tg(method: str, **payload) -> dict:
 
 
 async def tg_send(chat_id: str | int, text: str, **extra) -> None:
+    if not config.TELEGRAM_ENABLED or int(chat_id) < 0:  # negative ids are phone (PWA) accounts
+        return
     await tg("sendMessage", chat_id=chat_id, text=text, disable_web_page_preview=True, **extra)
 
 
 async def setup_telegram() -> None:
+    if not config.TELEGRAM_ENABLED:
+        log.info("telegram disabled (ENABLE_TELEGRAM=false or no token)")
+        return
     me = await tg("getMe")
     BOT["username"] = me.get("result", {}).get("username", "")
     if not config.PUBLIC_HOST:
@@ -264,25 +269,27 @@ async def bolna_call(to: str) -> tuple[bool, str]:
 
 
 async def call_me(chat_id: int, requested: str = "") -> str:
-    """Ring the user's own number (or one of their watched numbers). Returns a message for the user."""
-    allowed = numbers_of(chat_id)
+    """Ring the user's OWN number with the FraudPakad agent. Returns a message for the user.
+
+    Only your own number: it was verified at sign-in (or shared from Telegram). Family numbers are typed in,
+    so ringing them would let anyone use FraudPakad to call strangers."""
     u = get_user(chat_id)
-    target = normalize_phone(requested) if requested.strip() else (u["phone"] if u and u["phone"] else None)
-    if not target:
-        return "Share your number first (tap “📱 Share my number” after /start), or use /callme +91XXXXXXXXXX."
-    if target not in allowed:
-        return "I can only call your own number or a number you protect (see /list)."
+    own = u["phone"] if u and u["phone"] else None
+    if not own:
+        return "Add your own number first: sign in with your phone on the FraudPakad website."
+    if requested.strip() and normalize_phone(requested) != own:
+        return f"For safety I only call your own number ({own})."
     wait = CALLME_COOLDOWN - (time.time() - LAST_CALLME.get(chat_id, 0))
     if wait > 0:
         return f"Already calling, try again in {int(wait)}s."
     LAST_CALLME[chat_id] = time.time()
-    ok, err = await bolna_call(target)
+    ok, err = await bolna_call(own)
     if not ok:
         LAST_CALLME.pop(chat_id, None)
         return "⚠️ " + err
     return (
-        f"📞 Calling {target} now from {config.FRAUD_SHIELD_NUMBER}.\n"
-        "On your phone: answer (“Hold & Accept” if you're on a call), then tap “Merge”. We'll listen silently.\n"
+        f"📞 FraudPakad is calling {own} now.\n"
+        "Answer it (“Hold & Accept” if you're on a call), then tap “Merge”. We'll listen quietly.\n"
         "फ़ोन उठाएँ, फिर “Merge” दबाएँ।"
     )
 
@@ -405,6 +412,8 @@ def watch_added_text(label: str, phone: str) -> str:
 
 @router.post("/tg/webhook")
 async def tg_webhook(request: Request, background: BackgroundTasks) -> dict:
+    if not config.TELEGRAM_ENABLED:
+        return {"ok": False}
     if config.TELEGRAM_WEBHOOK_SECRET and request.headers.get(
         "x-telegram-bot-api-secret-token"
     ) != config.TELEGRAM_WEBHOOK_SECRET:
@@ -415,7 +424,7 @@ async def tg_webhook(request: Request, background: BackgroundTasks) -> dict:
 
 # ---------------------------------------------------------------- web sessions
 
-SESSION_KEY = hashlib.sha256(b"session:" + config.TELEGRAM_BOT_TOKEN.encode()).digest()
+SESSION_KEY = hashlib.sha256(b"session:" + config.SESSION_SECRET.encode()).digest()
 COOKIE = "fs_session"
 
 
@@ -452,7 +461,7 @@ async def auth_telegram(request: Request) -> Response:
     check = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
     secret = hashlib.sha256(config.TELEGRAM_BOT_TOKEN.encode()).digest()
     good = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
-    if not got or not hmac.compare_digest(got, good) or time.time() - int(data.get("auth_date", 0)) > 86400:
+    if not config.TELEGRAM_ENABLED or not got or not hmac.compare_digest(got, good) or time.time() - int(data.get("auth_date", 0)) > 86400:
         return HTMLResponse(page("Login failed", "<p>Telegram login could not be verified. Try again.</p>"), 400)
     chat_id = int(data["id"])
     name = " ".join(filter(None, [data.get("first_name"), data.get("last_name")]))
@@ -505,75 +514,105 @@ code{background:#0f1115;border:1px solid #333a45;border-radius:6px;padding:1px 6
 """
 
 
-def page(title: str, body: str) -> str:
+PWA_HEAD = (
+    '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f1115">'
+    '<link rel="icon" href="/static/icon-192.png"><link rel="apple-touch-icon" href="/static/icon-192.png">'
+)
+PWA_JS = """<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+async function fpJSON(url, body) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                              body: JSON.stringify(body || {})});
+  let d = {}; try { d = await r.json(); } catch (_) {}
+  return {ok: r.ok, d};
+}
+</script>"""
+
+
+def page(title: str, body: str, script: str = "") -> str:
     return (
         f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">'
-        f'<meta name="description" content="FraudPakad: merge us into a suspicious call and we warn you and your family on Telegram.">'
-        f"<title>{html.escape(title)}</title><style>{CSS}</style></head>"
-        f'<body><a class="skip" href="#main">Skip to content</a><main id="main" tabindex="-1">{body}</main></body></html>'
+        f'<meta name="description" content="FraudPakad: add our voice agent to a suspicious call. It warns you on the call and alerts your family.">'
+        f"<title>{html.escape(title)}</title>{PWA_HEAD}<style>{CSS}</style></head>"
+        f'<body><a class="skip" href="#main">Skip to content</a><main id="main" tabindex="-1">{body}</main>'
+        f"{PWA_JS}{script}</body></html>"
     )
 
 
 def number_block() -> str:
-    num = html.escape(config.FRAUD_SHIELD_NUMBER or "(FraudPakad number)")
-    return f'<div class="card"><div class="muted">FraudPakad number: save it as “FraudPakad”</div><div class="big">{num}</div></div>'
+    if not config.FRAUD_SHIELD_NUMBER:
+        return ""
+    num = html.escape(config.FRAUD_SHIELD_NUMBER)
+    return (f'<div class="card"><div class="muted">Or add us yourself: Add call → dial this number → Merge. '
+            f'Save it as “FraudPakad”.</div><div class="big">{num}</div></div>')
 
 
 def steps_block() -> str:
     return """<ol class="card steps">
 <li class="step"><span class="n" aria-hidden="true">1</span><div>Suspicious call? Police, CBI, bank, courier, “digital arrest”, asking for money or OTP.<br><span class="muted" lang="hi">शक वाली कॉल आए</span></div></li>
-<li class="step"><span class="n" aria-hidden="true">2</span><div>Tap <b>Add call</b>, dial the FraudPakad number, tap <b>Merge</b>. Keep talking normally.<br><span class="muted" lang="hi">“Add call” → नंबर मिलाएँ → “Merge”</span></div></li>
-<li class="step"><span class="n" aria-hidden="true">3</span><div>We listen quietly. If it's a scam, FraudPakad <b>warns you on the call</b> and your family gets a Telegram alert in seconds.<br><span class="muted" lang="hi">फ्रॉड हुआ तो FraudPakad कॉल पर ही चेतावनी देगा और परिवार को तुरंत मैसेज</span></div></li>
+<li class="step"><span class="n" aria-hidden="true">2</span><div>Tap <b>🛡️ Shield</b> in the FraudPakad app. We call you: answer (“Hold &amp; Accept”), then tap <b>Merge</b>. Keep talking normally.<br><span class="muted" lang="hi">Shield दबाएँ → हमारी कॉल उठाएँ → “Merge”</span></div></li>
+<li class="step"><span class="n" aria-hidden="true">3</span><div>FraudPakad listens quietly. If it's a scam, it <b>warns you on the call</b> and your family gets an alert in seconds.<br><span class="muted" lang="hi">फ्रॉड हुआ तो FraudPakad कॉल पर ही चेतावनी देगा और परिवार को तुरंत अलर्ट</span></div></li>
 </ol>"""
+
+
+SIGNIN_JS = """<script>
+const $ = id => document.getElementById(id);
+let fpPhone = '';
+$('otp-start').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('otp-status').textContent = 'Calling you…';
+  const {ok, d} = await fpJSON('/auth/otp/start', {phone: $('phone').value});
+  $('otp-status').textContent = d.message || d.error || 'Something went wrong.';
+  if (ok) { fpPhone = d.phone; $('otp-verify').hidden = false; $('code').focus(); }
+});
+$('otp-verify').addEventListener('submit', async e => {
+  e.preventDefault();
+  const {ok, d} = await fpJSON('/auth/otp/verify', {phone: fpPhone, code: $('code').value, name: $('name').value});
+  if (ok) location.href = d.redirect || '/me'; else $('otp-status').textContent = d.error || 'Wrong code.';
+});
+</script>"""
 
 
 @router.get("/", response_class=HTMLResponse)
 async def landing(request: Request) -> Response:
     if session_user(request):
         return RedirectResponse("/me", status_code=303)
-    bot = BOT["username"]
-    widget = (
-        f'<script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="{bot}" '
-        f'data-size="large" data-radius="12" data-auth-url="/auth/telegram" data-request-access="write" '
-        f'onload="document.querySelectorAll(\'iframe[id^=telegram-login]\').forEach(f=>f.title=\'Log in with Telegram\')"></script>'
-        if bot else ""
-    )
-    num = html.escape(config.FRAUD_SHIELD_NUMBER or "the FraudPakad number")
-    b = html.escape(bot)
     body = f"""
 <header class="row" style="border:0"><div class="brand"><span aria-hidden="true">🛡️</span> FraudPakad</div>
-<a class="btn" style="padding:10px 16px;font-size:16px" href="https://t.me/{bot}?start=login">Log in with Telegram</a></header>
-<section class="card" style="text-align:center" aria-label="Log in">{widget}
-<div class="muted" style="margin-top:8px">or <a href="https://t.me/{bot}?start=login">get a login link from @{b}</a></div></section>
+<a class="btn" style="padding:10px 16px;font-size:16px" href="#signin">Sign in</a></header>
 
 <h1>Scam call? Add us to the call.</h1>
 <p class="sub">Fraudsters pose as police, CBI, banks, even your own son, now with <b>AI-cloned voices</b>.
-They scare you, keep you on the line and rush you to pay. Merge FraudPakad into the call: our voice agent listens,
-spots the scam script, <b>says the warning out loud on the call</b>, and alerts <b>your family</b> on Telegram in seconds.</p>
-{number_block()}
+They scare you, keep you on the line and rush you to pay. Tap <b>Shield</b> and merge FraudPakad into the call: our voice agent listens,
+spots the scam script, <b>says the warning out loud on the call</b>, and alerts <b>your family</b> in seconds.</p>
+
+<section class="card" id="signin" aria-labelledby="signin-h">
+<h2 id="signin-h" style="margin-top:0">Sign in with your phone</h2>
+<p class="muted">No password, no SMS. FraudPakad calls you and reads out a 6-digit code. That's also how you'll recognise our voice.</p>
+<form id="otp-start" class="add" style="grid-template-columns:1fr auto">
+<label>Your mobile number<input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. 98765 43210" required></label>
+<button class="btn">Call me with a code</button></form>
+<form id="otp-verify" class="add" hidden>
+<label>6-digit code<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required></label>
+<label>Your name (optional)<input id="name" name="name" autocomplete="name" maxlength="40" placeholder="e.g. Asha"></label>
+<button class="btn">Sign in</button></form>
+<p id="otp-status" role="status" aria-live="polite" style="margin:10px 0 0"></p>
+</section>
 
 <h2>How it works</h2>
 {steps_block()}
-
-<h2>Two ways to add us</h2>
-<div class="grid">
-<div class="card"><div class="ico" aria-hidden="true">☎️</div><h3>You dial us</h3><p class="muted">On the suspicious call: <b>Add call</b> → dial {num} → <b>Merge</b>.
-Works on any phone, no app.</p></div>
-<div class="card"><div class="ico" aria-hidden="true">📞</div><h3>We call you</h3><p class="muted">Tap <b>“Call me now”</b> in @{b} (or <code>/callme</code>).
-Your phone rings: answer, tap <b>Merge</b>. Easiest for parents.</p></div>
-</div>
+{number_block()}
 
 <h2>Protect your parents in 2 minutes</h2>
 <ol class="card steps">
-<li class="step"><span class="n" aria-hidden="true">1</span><div>Open <a href="https://t.me/{bot}?start=web">@{b}</a> and tap <b>Start</b>. Tap <b>📱 Share my number</b>.</div></li>
-<li class="step"><span class="n" aria-hidden="true">2</span><div>Add a parent: <code>/add 98765 43210 Papa</code>, or just <b>send their contact card</b> (📎 → Contact).
-You can also add them on your dashboard after logging in.</div></li>
-<li class="step"><span class="n" aria-hidden="true">3</span><div>Save <b>{num}</b> in their phone as <b>“FraudPakad”</b> and show them: <i>Add call → FraudPakad → Merge</i>.</div></li>
-<li class="step"><span class="n" aria-hidden="true">4</span><div>That's it. If Papa is ever on a scam call and merges us in, <b>your</b> phone buzzes immediately so you can call him and break the spell.</div></li>
+<li class="step"><span class="n" aria-hidden="true">1</span><div>Sign in with your phone and tap <b>Turn on alerts</b>. Add FraudPakad to your home screen.</div></li>
+<li class="step"><span class="n" aria-hidden="true">2</span><div>Add a parent's number under <b>Numbers you protect</b>, e.g. “Papa”.</div></li>
+<li class="step"><span class="n" aria-hidden="true">3</span><div>Help Papa sign in on his phone, and show him the big <b>🛡️ Shield</b> button.</div></li>
+<li class="step"><span class="n" aria-hidden="true">4</span><div>If Papa is ever on a scam call and shields it, <b>your</b> phone buzzes immediately so you can call him and break the spell.</div></li>
 </ol>
 
-<h2>What lands on Telegram</h2>
+<h2>What the alerts look like</h2>
 <div class="grid">
 <div class="tg"><h3 class="tgh"><span aria-hidden="true">🟡</span> Heads-up · to family</h3>Papa (+91 98765 43210) is on a call with some warning signs.
 The caller claims to be from customs and mentions a seized parcel.<br><br><i>We're still listening…</i></div>
@@ -584,6 +623,11 @@ The caller claims to be from customs and mentions a seized parcel.<br><br><i>We'
 “FraudPakad warning: this is a scam. Real police never arrest on a phone call. Hang up and call 1930.”</div>
 </div>
 
+<h2>Android: FraudPakad Caller ID</h2>
+<div class="card"><p class="muted" style="margin:0">Optional app that checks every unknown caller against numbers FraudPakad has caught, like a scam-only Truecaller,
+and puts a <b>🛡️ Shield this call</b> button on the incoming-call notification. When our agent catches a scammer, that number is flagged on every FraudPakad phone.
+<a href="https://github.com/suraj-sloth/FraudPakad-Bolna/releases/tag/apk-latest">Download the APK</a>.</p></div>
+
 <h2>What we catch</h2>
 <ul class="chips" style="list-style:none;padding:0" aria-label="Scam types we catch"><li><span aria-hidden="true">🚔</span> “Digital arrest” / fake CBI, ED, police</li><li><span aria-hidden="true">📦</span> FedEx/courier parcel with drugs</li><li><span aria-hidden="true">📵</span> TRAI “SIM will be blocked”</li><li><span aria-hidden="true">🏦</span> KYC / bank account frozen</li><li><span aria-hidden="true">⚡</span> Electricity cut tonight</li><li><span aria-hidden="true">💸</span> “Wrong UPI transfer, please return”</li><li><span aria-hidden="true">🗣️</span> AI voice-clone “family emergency”</li><li><span aria-hidden="true">📈</span> Investment / task scams</li><li><span aria-hidden="true">🧑‍💻</span> AnyDesk / screen-share requests</li></ul>
 <p class="muted">Hindi, English and Hinglish today. A <b>Bolna</b> voice agent transcribes the call live and its LLM reads the
@@ -591,28 +635,64 @@ The caller claims to be from customs and mentions a seized parcel.<br><br><i>We'
 
 <h2>Roadmap</h2>
 <div class="grid">
-<div class="card"><span class="soon">Next</span><h3>WhatsApp voice &amp; video calls</h3><p class="muted">Add FraudPakad as a participant in a
-WhatsApp group call. Most “digital arrest” scams happen on WhatsApp video with a fake police station backdrop.</p></div>
-<div class="card"><span class="soon">Next</span><h3>Deepfake liveness challenges</h3><p class="muted">On video calls we prompt you to ask the caller:
-“turn your head sideways”, “wave your hand in front of your face”, “hum low to high”. Real-time face swaps and voice clones break on exactly these.</p></div>
-<div class="card"><span class="soon">Next</span><h3>Indian number, no ISD</h3><p class="muted">A TRAI-compliant Indian number, so merging us in is a normal local call.</p></div>
-<div class="card"><span class="soon">Planned</span><h3>More Indian languages</h3><p class="muted">Tamil, Telugu, Bengali, Marathi and more with Bolna's multilingual agents, switching language mid-call.</p></div>
-<div class="card"><span class="soon">Planned</span><h3>Voice-clone signals</h3><p class="muted">DSP checks on pitch and formant smearing, vocoder artifacts and missing breath noise, as an extra hint on top of the script analysis.</p></div>
-<div class="card"><span class="soon">Planned</span><h3>Report in one tap</h3><p class="muted">Send the scammer's number to Sanchar Saathi (Chakshu) and prefill a cybercrime.gov.in complaint from the call summary.</p></div>
-<div class="card"><span class="soon">Planned</span><h3>Family groups</h3><p class="muted">Alert a whole family Telegram group, with a “who's calling Papa?” button so nobody calls him at the same time.</p></div>
-<div class="card"><span class="soon">Planned</span><h3>Android “Shield this call”</h3><p class="muted">One button on the in-call screen that merges FraudPakad automatically.</p></div>
+<div class="card"><span class="soon">Next</span><h3>WhatsApp voice &amp; video calls</h3><p class="muted">Most “digital arrest” scams happen on WhatsApp video with a fake police-station backdrop.</p></div>
+<div class="card"><span class="soon">Next</span><h3>Zero-tap shield</h3><p class="muted">As your phone app, FraudPakad merges itself into calls from unknown numbers automatically.</p></div>
+<div class="card"><span class="soon">Planned</span><h3>More Indian languages</h3><p class="muted">Tamil, Telugu, Bengali, Marathi and more with Bolna's multilingual agents.</p></div>
+<div class="card"><span class="soon">Planned</span><h3>Report in one tap</h3><p class="muted">Send the scammer's number to Sanchar Saathi (Chakshu) and prefill a cybercrime.gov.in complaint.</p></div>
 </div>
 
 <h2>Privacy</h2>
 <div class="card"><p class="muted" style="margin:0">We only listen when <b>you</b> add us to a call. The call is handled by our
 Bolna voice agent, so Bolna processes the audio and keeps the call record in our Bolna account. Our own server keeps the transcript
-in memory for at most an hour, and stores only your Telegram ID and the numbers you choose to protect.
-Delete them any time with <code>/remove</code>.</p></div>
+in memory for at most an hour, and stores only your phone number, the numbers you choose to protect, and your alert subscriptions.</p></div>
 
 <aside class="card help" aria-label="Already paid a scammer?"><b>Already paid a scammer?</b> Call <a href="tel:1930"><b>1930</b></a> immediately (National Cyber Crime Helpline) or report at
 <a href="https://cybercrime.gov.in">cybercrime.gov.in</a>. The first hour matters most.</aside>
-<p style="text-align:center;margin-top:24px"><a class="btn" href="https://t.me/{bot}?start=web">Start protecting your family → @{b}</a></p>"""
-    return HTMLResponse(page("FraudPakad: scam call? Add us to the call", body))
+<p style="text-align:center;margin-top:24px"><a class="btn" href="#signin">Start protecting your family</a></p>"""
+    return HTMLResponse(page("FraudPakad: scam call? Add us to the call", body, SIGNIN_JS))
+
+
+DASHBOARD_JS = """<script>
+const $ = id => document.getElementById(id);
+function b64ToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4);
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+async function pushState() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    $('push-status').textContent = 'This browser can\\'t show alerts. On iPhone, first add FraudPakad to your home screen.';
+    $('push-on').hidden = true; return;
+  }
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  $('push-status').textContent = sub ? '✅ Alerts are on for this device.' : 'Alerts are off on this device.';
+  $('push-on').textContent = sub ? 'Send a test alert' : 'Turn on alerts';
+}
+$('push-on').addEventListener('click', async () => {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      if (await Notification.requestPermission() !== 'granted') {
+        $('push-status').textContent = 'Notifications are blocked. Allow them in your browser settings.'; return;
+      }
+      const {key} = await (await fetch('/push/key')).json();
+      sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64ToBytes(key)});
+      await fpJSON('/push/subscribe', {subscription: sub.toJSON()});
+    }
+    const {d} = await fpJSON('/push/test');
+    $('push-status').textContent = d.ok ? '✅ Alerts are on. We just sent a test.' : 'Couldn\\'t send a test alert.';
+  } catch (e) { $('push-status').textContent = 'Couldn\\'t turn on alerts: ' + e.message; }
+});
+$('app-code').addEventListener('click', async () => {
+  const {ok, d} = await fpJSON('/me/app-code');
+  $('app-out').textContent = ok ? `Server: ${d.server}  ·  Code: ${d.code}  (valid 10 minutes)` : (d.error || 'Try again.');
+});
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('install').hidden = false; });
+$('install').addEventListener('click', async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').hidden = true; } });
+pushState();
+</script>"""
 
 
 @router.get("/me", response_class=HTMLResponse)
@@ -622,11 +702,11 @@ async def me(request: Request, msg: str = "") -> Response:
         return RedirectResponse("/", status_code=303)
     u = get_user(chat_id)
     ws = list_watches(chat_id)
-    bot = BOT["username"]
+    name = (u["name"] if u else "") or ""
     own = (
-        f'<div class="row"><div><span aria-hidden="true">📱</span> <b>You</b><br><span class="muted">{html.escape(u["phone"])}</span></div><div class="muted">calm advice to you</div></div>'
+        f'<div class="row"><div><span aria-hidden="true">📱</span> <b>You</b><br><span class="muted">{html.escape(u["phone"])} · verified</span></div><div class="muted">Shield calls this number</div></div>'
         if u and u["phone"]
-        else f'<div class="row"><div><span aria-hidden="true">📱</span> <b>Your number</b><br><span class="muted">Not added yet. Open <a href="https://t.me/{bot}">@{html.escape(bot)}</a> and tap “Share my number”.</span></div></div>'
+        else '<div class="row"><div><span aria-hidden="true">📱</span> <b>Your number</b><br><span class="muted">Not verified yet. Log out and sign in with your phone.</span></div></div>'
     )
     rows = "".join(
         f'<div class="row"><div><span aria-hidden="true">👪</span> <b>{html.escape(w["label"])}</b><br><span class="muted">{html.escape(w["phone"])}</span></div>'
@@ -637,25 +717,36 @@ async def me(request: Request, msg: str = "") -> Response:
     note = f'<div class="card" role="status" style="background:#14301f">{html.escape(msg)}</div>' if msg else ""
     body = f"""
 <header class="row" style="border:0"><div class="brand"><span aria-hidden="true">🛡️</span> FraudPakad</div>
-<nav aria-label="Account"><a class="btn" style="padding:10px 16px;font-size:16px" href="https://t.me/{bot}">Open @{html.escape(bot)}</a>
+<nav aria-label="Account"><button id="install" class="btn gray" hidden style="padding:10px 16px;font-size:16px">Install app</button>
 &nbsp;<a class="tap" href="/logout">Log out</a></nav></header>
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
 <div><b>On a suspicious call right now?</b><br><span class="muted">We'll call your phone. Answer, then tap “Merge”.</span></div>
-<form method="post" action="/me/callme"><button class="btn red"><span aria-hidden="true">📞</span> Call me now</button></form></div>
-<h1>Namaste {html.escape((u["name"] if u else "") or "")} <span aria-hidden="true">👋</span></h1>
-<p class="sub">Alerts are sent to you on Telegram by <b>@{html.escape(bot)}</b>.</p>
+<form method="post" action="/me/callme"><button class="btn red" style="font-size:20px"><span aria-hidden="true">🛡️</span> Shield my call</button></form></div>
+<h1>Namaste {html.escape(name)} <span aria-hidden="true">👋</span></h1>
 {note}
+<section class="card" aria-labelledby="alerts-h">
+<h2 id="alerts-h" style="margin-top:0"><span aria-hidden="true">🔔</span> Alerts on this device</h2>
+<p class="muted">Turn this on on every phone that should be told when someone you protect is on a scam call.</p>
+<button id="push-on" class="btn">Turn on alerts</button>
+<p id="push-status" role="status" aria-live="polite" style="margin:10px 0 0"></p>
+</section>
 <h2>Numbers you protect</h2>
 <div class="card">{own}{rows or '<p class="muted">No family numbers yet.</p>'}
 <form class="add" method="post" action="/me/add">
 <label>Parent's phone number<input name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 98765 43210" required></label>
 <label>Their name<input name="label" autocomplete="off" placeholder="e.g. Papa" maxlength="40"></label>
 <button class="btn">Add number</button></form></div>
-{number_block()}
-<p class="sub">Save this number in your parents' phones as “FraudPakad” and show them the 3 steps:</p>
+<section class="card" aria-labelledby="app-h">
+<h2 id="app-h" style="margin-top:0"><span aria-hidden="true">📱</span> Android Caller ID app</h2>
+<p class="muted">Flags scam numbers before you pick up. <a href="https://github.com/suraj-sloth/FraudPakad-Bolna/releases/tag/apk-latest">Download the APK</a>, then link it here.</p>
+<button id="app-code" class="btn gray">Get a code for the app</button>
+<p id="app-out" role="status" aria-live="polite" style="margin:10px 0 0;font-size:18px"></p>
+</section>
+<h2>How Shield works</h2>
 {steps_block()}
+{number_block()}
 <p><a class="btn gray" href="/live">See live calls for your numbers →</a></p>"""
-    return HTMLResponse(page("FraudPakad · My numbers", body))
+    return HTMLResponse(page("FraudPakad · My numbers", body, DASHBOARD_JS))
 
 
 @router.post("/me/add")

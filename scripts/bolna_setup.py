@@ -6,6 +6,7 @@ Reads .env (BOLNA_API_KEY, PUBLIC_HOST, BOLNA_SECRET). Never prints the key or t
   python scripts/bolna_setup.py numbers               # your Bolna phone numbers and their ids
   python scripts/bolna_setup.py create [--dry-run]    # create the agent, print BOLNA_AGENT_ID
   python scripts/bolna_setup.py link PHONE_NUMBER_ID  # answer that number with the agent (inbound)
+  python scripts/bolna_setup.py create-otp            # the small agent that reads sign-in codes, print BOLNA_OTP_AGENT_ID
   python scripts/bolna_setup.py tool-json             # the custom function JSON to paste in the dashboard
 
 Every provider choice below can be overridden with an env var, because Bolna validates model/voice pairs.
@@ -94,6 +95,38 @@ def agent_body(secret: str = "") -> dict:
     }
 
 
+OTP_WELCOME = (
+    "नमस्ते, यह FraudPakad है। आपका कोड है: {otp_spoken}. फिर से: {otp_spoken}. "
+    "Your FraudPakad code is {otp_spoken}. Again: {otp_spoken}. Goodbye."
+)
+OTP_PROMPT = (
+    "You are FraudPakad's sign-in caller. You have already read the person their 6-digit login code, {otp_spoken}. "
+    "If they ask, repeat the code slowly, digit by digit. Say nothing else: do not ask questions, do not chat, "
+    "never ask them to share the code with anyone. Then say goodbye."
+)
+
+
+def otp_agent_body() -> dict:
+    """A tiny agent: reads the code from user_data.otp_spoken, then the call ends on its own."""
+    body = agent_body()
+    cfg = body["agent_config"]
+    cfg["agent_name"] = os.getenv("BOLNA_OTP_AGENT_NAME", "FraudPakad Sign-in Code")
+    cfg["agent_welcome_message"] = OTP_WELCOME
+    cfg.pop("webhook_url", None)
+    task = cfg["tasks"][0]
+    task["tools_config"].pop("api_tools", None)
+    task["tools_config"]["llm_agent"]["llm_config"]["max_tokens"] = 80
+    task["task_config"] = {
+        "call_terminate": 45,  # a code call never needs longer
+        "hangup_after_silence": 6,
+        "check_if_user_online": False,
+        "backchanneling": False,
+        "number_of_words_for_interruption": 25,  # the code is read out in full
+    }
+    body["agent_prompts"] = {"task_1": {"system_prompt": OTP_PROMPT}}
+    return body
+
+
 def masked(obj):
     """The body with secrets blanked, safe to print."""
     return json.loads(json.dumps(obj).replace(SECRET, "<BOLNA_SECRET>")) if SECRET else obj
@@ -132,6 +165,14 @@ def main(argv: list[str]) -> None:
         need("BOLNA_API_KEY")
         out = call("POST", "/v2/agent", json=body).json()
         print(f"Created. Add to .env:  BOLNA_AGENT_ID={out.get('agent_id')}")
+    elif cmd == "create-otp":
+        body = otp_agent_body()
+        if "--dry-run" in argv:
+            print(json.dumps(masked(body), indent=2, ensure_ascii=False))
+            return
+        need("BOLNA_API_KEY")
+        out = call("POST", "/v2/agent", json=body).json()
+        print(f"Created. Add to .env:  BOLNA_OTP_AGENT_ID={out.get('agent_id')}")
     elif cmd == "link":
         need("BOLNA_API_KEY", "BOLNA_AGENT_ID")
         if len(argv) < 2:

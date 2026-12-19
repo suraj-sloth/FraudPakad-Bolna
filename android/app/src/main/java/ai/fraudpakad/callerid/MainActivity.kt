@@ -44,8 +44,8 @@ class MainActivity : Activity() {
         status = text("", 17f, bold = true).also { col.addView(it) }
 
         // 1. Pairing
-        col.addView(heading("1. Link to your Telegram"))
-        col.addView(text("Send /app to @FraudPakadBot. It replies with a server address and a 6-digit code.", 15f))
+        col.addView(heading("1. Link to your FraudPakad account"))
+        col.addView(text("Sign in on the FraudPakad website, open your dashboard and tap “Get a code for the app”. Type the server address and the 6-digit code here.", 15f))
         val serverField = field("Server address", "https://…", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val codeField = field("Pairing code", "6 digits", InputType.TYPE_CLASS_NUMBER)
         serverField.second.setText(Prefs.server(this))
@@ -119,7 +119,7 @@ class MainActivity : Activity() {
 
     private fun pair(server: String, code: String) {
         if (!server.startsWith("https://") || code.length != 6) {
-            status.text = "Enter the https:// server address and the 6-digit code from /app."
+            status.text = "Enter the https:// server address and the 6-digit code from your dashboard."
             return
         }
         background({

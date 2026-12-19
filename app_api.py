@@ -8,7 +8,8 @@ reserves call audio for system apps), so it does three things around the Bolna a
 When the Bolna agent confirms a scam on a shielded call, the caller's number is added to the shared list,
 so every other user's phone flags it from then on.
 
-Pairing: the user sends /app to the bot and types the 6-digit code into the app; the app gets a device token.
+Pairing: the user taps "Get a code for the app" on the PWA dashboard (or /app in Telegram) and types the
+6-digit code into the app; the app gets a device token.
 """
 import hashlib
 import secrets
@@ -97,7 +98,7 @@ def on_agent_verdict(protected_phone: str, risk: str, scam_type: str) -> str | N
 
 
 def _unauthorised() -> JSONResponse:
-    return JSONResponse({"error": "pair the app first: send /app to the bot"}, 401)
+    return JSONResponse({"error": "link the app first: get a code on your FraudPakad dashboard"}, 401)
 
 
 async def _body(request: Request) -> dict:
@@ -113,7 +114,7 @@ async def pair(request: Request) -> JSONResponse:
     code = str((await _body(request)).get("code", "")).strip()
     entry = PAIR_CODES.pop(code, None)
     if not entry or entry[1] < time.time():
-        return JSONResponse({"error": "code expired or wrong; send /app to the bot for a new one"}, 400)
+        return JSONResponse({"error": "code expired or wrong; get a new one on your FraudPakad dashboard"}, 400)
     token = secrets.token_urlsafe(32)
     with closing(accounts.db()) as c, c:
         c.execute("INSERT INTO devices(token_hash, chat_id, created) VALUES (?,?,?)", (_hash(token), entry[0], time.time()))

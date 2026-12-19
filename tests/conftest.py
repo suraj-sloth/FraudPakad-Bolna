@@ -35,6 +35,7 @@ def fresh_state(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "test.db"))
     accounts.init_db()
     server.app_api.init_db()
+    server.web.init_db()
     server.app_api.PAIR_CODES.clear()
     server.app_api.PENDING_SHIELDS.clear()
     server.CALLS.clear()

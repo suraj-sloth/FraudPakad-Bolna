@@ -80,3 +80,14 @@ def test_dry_run_never_prints_the_secret(setup_env, capsys):
     bolna_setup.main(["create", "--dry-run"])
     out = capsys.readouterr().out
     assert "s3cret-value" not in out and "<BOLNA_SECRET>" in out
+
+
+def test_otp_agent_reads_the_code_and_has_no_tools_or_webhook(setup_env):
+    body = bolna_setup.otp_agent_body()
+    cfg = body["agent_config"]
+    assert cfg["agent_welcome_message"].count("{otp_spoken}") == 4
+    assert "webhook_url" not in cfg
+    task = cfg["tasks"][0]
+    assert "api_tools" not in task["tools_config"]
+    assert task["task_config"]["call_terminate"] <= 60
+    assert "s3cret-value" not in json.dumps(body)

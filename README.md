@@ -5,37 +5,41 @@
 **Scam call? Add us to the call. We'll warn you on the call, and tell your family.**
 
 A [Bolna](https://bolna.ai) voice agent that you merge into a suspicious phone call, the same way you'd add a family member.
-It listens, recognises the scam *script*, **says the warning out loud on the call**, and alerts your family on Telegram while the call is still going.
+It listens, recognises the scam *script*, **says the warning out loud on the call**, and pushes an alert to your family's phones while the call is still going.
+
+The app is a **PWA**: sign in with your phone number (FraudPakad *calls you* and reads out a code, so there's no password and no SMS),
+add your parents, turn on alerts, and tap **🛡️ Shield** when a call feels wrong. There's an optional Android caller-ID app too.
 
 <p align="center"><img src="docs/telegram-alert.png" alt="FraudPakad Telegram bot: onboarding, protecting Papa, then a live scam alert for a UPI refund scam" width="640"></p>
-<p align="center"><sub>The family's Telegram view from the first FraudPakad build: Papa merges FraudPakad into a call, and his child gets a scam alert about a minute later. Phone numbers blurred.</sub></p>
+<p align="center"><sub>The family alert from the first FraudPakad build, which sent alerts over Telegram. The PWA sends the same alert as a push notification. Phone numbers blurred.</sub></p>
 
 ## Why it works
 
 - **A cloned voice doesn't help the scammer: we judge the *intent*, not the voice.**
   Voice clones get better every month, but the scam script stays the same: an authority claim, a threat, secrecy, then "pay now".
   The Bolna agent's LLM reads what the caller is trying to make you do, so a perfect clone of your son's voice asking for an urgent UPI transfer still gets flagged.
-- **It speaks up on the call.** A Telegram message can go unread, but a voice saying *"FraudPakad warning: this is a scam, don't pay, hang up"* can't.
+- **It speaks up on the call.** A notification can go unread, but a voice saying *"FraudPakad warning: this is a scam, don't pay, hang up"* can't.
   It also tells the scammer they've been caught.
 - **The family is told in real time.** Scammers depend on isolation ("don't tell anyone, stay on the line"). The family gets a 🟡 heads-up, then a 🚨 alert, *during* the call.
-- **Nothing to install, built for scared parents.** *Add call → FraudPakad → Merge*, or tap **📞 Call me now** in Telegram and merge the call that rings.
-- **One platform for the voice side.** Bolna provides the phone number, the live speech-to-text, the LLM, the voice and the outbound call-me.
-  Our server is one small Python process (FastAPI + SQLite) on a home thin client. It only receives Bolna's tool calls and webhooks and sends Telegram messages.
+- **Nothing to install from a store, built for scared parents.** One big **🛡️ Shield** button: FraudPakad calls you, you tap **Merge**.
+- **Sign-in that proves the number.** Shield only ever rings the number you verified at sign-in, so nobody can use FraudPakad to call strangers.
+  The sign-in call also teaches you what the real FraudPakad sounds like.
+- **One platform for the voice side.** Bolna provides the live speech-to-text, the LLM, the voice, Shield's outbound call and the sign-in call.
+  No number to buy: both outbound calls use Bolna's shared number.
+  Our server is one small Python process (FastAPI + SQLite) on a home thin client. It only receives Bolna's tool calls and webhooks and sends Web Push.
 
 > Built at the Bolna hackathon, from [FraudPakad](https://github.com/suraj-sloth/FraudPakad) (Fraud Shield hackathon, Dec 2026), whose Twilio + Sarvam pipeline is replaced here by a single Bolna agent.
-> Telegram bot: [@FraudPakadBot](https://t.me/FraudPakadBot)
 
 ---
 
 ## How someone uses it
 
 1. A suspicious call comes in: "digital arrest", a fake CBI officer, a seized parcel, KYC, a "wrong UPI transfer".
-2. They add FraudPakad to the call:
-   - **They dial us:** tap **Add call**, dial the FraudPakad number, tap **Merge**.
-   - **We call them:** tap **📞 Call me now** in the bot (or `/callme`), answer, tap **Merge**.
+2. They tap **🛡️ Shield my call** in the PWA, or on the Caller ID app's notification. FraudPakad calls them, and they answer (*Hold & Accept*) and tap **Merge**.
+   With a Bolna number of your own, they can also dial it themselves: *Add call → FraudPakad → Merge*.
 3. The agent says once, *"FraudPakad is listening"*, then stays quiet while both people talk.
 4. When the agent's LLM sees a scam forming, it calls FraudPakad's `report_scam_risk` tool:
-   - **🟡 Suspicious:** the family gets a heads-up on Telegram. The agent stays silent.
+   - **🟡 Suspicious:** the family gets a push heads-up. The agent stays silent.
    - **🚨 Scam:** the family gets the full alert (red flags plus a one-line roast of the scammer's script),
      and the tool's reply tells the agent to **speak the warning on the call**, in Hindi and English.
    - **Call ends:** Bolna's webhook tells us, and the family gets a summary and a reminder to call **1930** if money was sent.
@@ -55,17 +59,17 @@ A Truecaller-style caller ID app in [`android/`](android/).
   So FraudPakad joins as a call participant, through the Bolna agent, instead of spying on the call.
 - **Setup:**
   1. Install the APK from the [`apk-latest` release](https://github.com/suraj-sloth/FraudPakad-Bolna/releases/tag/apk-latest). GitHub Actions builds it on every push.
-  2. Send `/app` to the bot, and type the server address and the 6-digit code into the app.
+  2. On the PWA dashboard, tap **Get a code for the app**, and type the server address and the 6-digit code into the app.
   3. Make FraudPakad your caller ID & spam app.
 - **Server API:** `app_api.py`. Pairing gives each device its own token, stored hashed. The endpoints are `/api/app/lookup`, `/api/app/shield` and `/api/app/report`.
 
 ## Protecting a parent (2 minutes)
 
-1. Open [@FraudPakadBot](https://t.me/FraudPakadBot), tap **Start**, then **📱 Share my number**.
-2. Add a parent with `/add 98765 43210 Papa`, or send their contact card. The website dashboard works too, after **Log in with Telegram**.
-3. Save the FraudPakad number in the parent's phone as "FraudPakad" and show them: *Add call → FraudPakad → Merge*.
+1. Open the site, **sign in with your phone**, tap **Turn on alerts**, and add FraudPakad to your home screen.
+2. Under **Numbers you protect**, add your parent, e.g. "Papa".
+3. Help Papa sign in on his phone, and show him the big **🛡️ Shield** button.
 
-Bot commands: `/start`, `/add`, `/list`, `/remove`, `/callme`, `/login`, `/app`, `/help`.
+The old Telegram bot is still in the code (`ENABLE_TELEGRAM=true` turns it back on).
 
 ---
 
@@ -79,7 +83,7 @@ Bot commands: `/start`, `/add`, `/list`, `/remove`, `/callme`, `/login`, `/app`,
       │                                       report_scam_risk tool ──POST /bolna/tool/report──┐
       │                                       execution webhook ─────POST /bolna/webhook/{s}──┤
       │                                                                                       ▼
-      └───────── Telegram: advice to Papa, 🟡/🚨 alerts to family ◄── FraudPakad (FastAPI + SQLite)
+      └───────── Web Push: advice to Papa, 🟡/🚨 alerts to family ◄── FraudPakad (FastAPI + SQLite)
 ```
 
 | Piece | Where | Notes |
@@ -90,7 +94,8 @@ Bot commands: `/start`, `/add`, `/list`, `/remove`, `/callme`, `/login`, `/app`,
 | Call lifecycle | `server.py` `/bolna/webhook/{secret}` | Bolna execution webhook: `in-progress` starts the call, terminal statuses end it, store the transcript and send the family summary once. |
 | Caller lookup | `server.py` `/bolna/caller` | Optional inbound "internal API" data source, so the prompt knows the protected person's name. |
 | Call-me | `accounts.py` `bolna_call()` | `POST /call` with the agent id, the user's number and their name as `user_data`. |
-| Accounts and bot | `accounts.py` | Telegram bot, contact sharing, parents, website login (Login Widget or one-time bot link), dashboard. |
+| PWA, sign-in, push | `web.py` | Phone sign-in: a second Bolna agent calls and reads a 6-digit code, with per-number and overall call limits and 5 tries per code. Web Push (VAPID) to every device the user enabled. Manifest, service worker, icons. |
+| Accounts and pages | `accounts.py` | Users, protected numbers, Shield (only your own verified number), landing page and dashboard. The Telegram bot is still here, off by default. |
 | Agent setup | `scripts/bolna_setup.py` | Creates the agent through Bolna's API from the two files above, and links the inbound number. |
 
 ---
@@ -105,7 +110,7 @@ cp .env.example .env    # fill in PUBLIC_HOST, TELEGRAM_BOT_TOKEN, BOLNA_API_KEY
 .venv/bin/uvicorn server:app --host 127.0.0.1 --port 8001 --proxy-headers
 ```
 
-Expose it over public HTTPS so Bolna and Telegram can reach it. We use Tailscale Funnel (Telegram webhooks accept ports 443, 80, 88 and 8443):
+Expose it over public HTTPS so Bolna and browsers can reach it (PWAs and Web Push need HTTPS). We use Tailscale Funnel:
 
 ```bash
 sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8001
@@ -127,7 +132,8 @@ sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8001
 Then set the agent webhook to `https://PUBLIC_HOST/bolna/webhook/<BOLNA_SECRET>` and turn off "check if user is online".
 Optionally, under **Inbound → Use your internal APIs**, set `https://PUBLIC_HOST/bolna/caller` with your `BOLNA_SECRET` as the token.
 
-For the one-click **Log in with Telegram** widget, set BotFather `/setdomain` to your host.
+Phone sign-in needs the small code-reading agent: `scripts/bolna_setup.py create-otp`, then set `BOLNA_OTP_AGENT_ID`.
+If a code call can't go through during a demo, `/auth/admin-login?token=$ADMIN_TOKEN&phone=<number>` signs in directly.
 
 ### Testing without a phone
 
@@ -148,7 +154,10 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q tests
 ```
 
-The tests run offline in under a second (Telegram and Bolna are faked, and each test gets a fresh SQLite DB). They cover:
+The tests run offline in about a second (Bolna, Web Push and Telegram are faked, and each test gets a fresh SQLite DB). They cover:
+- **Phone sign-in:** the code goes to the OTP agent, wrong codes run out, codes expire, and call limits apply per number and overall.
+  An existing account with the same number is reused, and Shield only rings your own verified number.
+- **Push:** a raw P-256 public key, subscribing needs sign-in, alerts reach family devices, and dead subscriptions are removed.
 - **Bolna tool:** the secret, JSON, form and GET bodies, string tool params, bad risk values, and inbound versus call-me direction.
 - **Agent instructions:** what the agent is told to say at each risk level.
 - **Webhook lifecycle:** start, report, end, exactly one summary across several terminal webhooks, and matching calls when ids differ.
@@ -172,7 +181,7 @@ The tests run offline in under a second (Telegram and Bolna are faked, and each 
 
 FraudPakad only listens when the user merges it into a call.
 The call runs on our Bolna agent, so Bolna processes the audio and keeps the call record in our Bolna account.
-Our server keeps the transcript in memory for at most an hour, and stores only Telegram chat IDs and the numbers each user chooses to protect.
+Our server keeps the transcript in memory for at most an hour, and stores only phone numbers, the numbers each user chooses to protect, and push subscriptions.
 
 ## If you've already been scammed
 
