@@ -22,19 +22,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Firebase settings for push alerts (optional; the build works without them)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "push alerts: on"
+          else
+            echo "push alerts: off (no GOOGLE_SERVICES_JSON secret)"
+          fi
       - name: Build debug APK
+        env:
+          FRAUDPAKAD_SERVER: ${{ vars.FRAUDPAKAD_SERVER }}
         run: gradle -p android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: FraudPakad-CallerID-apk
+          name: FraudPakad-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
       - name: Publish as the "apk-latest" release (direct download on a phone)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk FraudPakad-CallerID.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk FraudPakad.apk
           gh release delete apk-latest -y --cleanup-tag || true
-          gh release create apk-latest FraudPakad-CallerID.apk --prerelease \
-            --title "FraudPakad Caller ID (latest build)" \
+          gh release create apk-latest FraudPakad.apk --prerelease \
+            --title "FraudPakad Android app (latest build)" \
             --notes "Debug build of ${GITHUB_SHA::7}. On your Android phone: download the APK, allow installs from your browser, open it. Updating? Uninstall the previous build first (each CI build is signed with a fresh debug key)."

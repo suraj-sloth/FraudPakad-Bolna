@@ -36,6 +36,7 @@ def fresh_state(tmp_path, monkeypatch):
     accounts.init_db()
     server.app_api.init_db()
     server.web.init_db()
+    server.fcm.init_db()
     server.app_api.PAIR_CODES.clear()
     server.app_api.PENDING_SHIELDS.clear()
     server.CALLS.clear()

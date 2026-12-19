@@ -31,6 +31,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)  # its request log would pr
 import accounts  # noqa: E402
 import app_api  # noqa: E402
 import config  # noqa: E402
+import fcm  # noqa: E402
 import web  # noqa: E402
 from web import notify  # noqa: E402
 
@@ -40,6 +41,7 @@ async def lifespan(app: FastAPI):
     accounts.init_db()
     app_api.init_db()
     web.init_db()
+    fcm.init_db()
     await accounts.setup_telegram()
     yield
 
@@ -173,13 +175,17 @@ def instruction_for(call: Call, family: int) -> str:
     v = call.verdict
     if v is None or v.risk == "safe":
         return "Nothing to do. Stay silent and keep listening."
-    told = f"{family} family member(s) were alerted on Telegram." if family else "No family member is subscribed."
+    told = f"{family} family member(s) were alerted on their phones." if family else "No family member is subscribed."
     if v.risk == "suspicious":
         return f"Recorded as suspicious. {told} Say nothing. Stay silent and keep listening."
     hi = v.victim_advice_hi or "यह फ्रॉड कॉल लग रही है। पैसे या OTP न दें, फ़ोन काट दें।"
     en = v.victim_advice_en or "This looks like a scam. Do not pay or share any OTP. Hang up now."
-    return (f"Scam confirmed. {told} Now speak this warning out loud ONCE, calmly, then stay silent: "
-            f"\"FraudPakad warning. {hi} {en}\"")
+    roast = v.scammer_roast or "Arre bhai, yeh script bahut purani ho gayi. FraudPakad sab sun raha hai."
+    return (f"Scam confirmed. {told} Now, ONCE: first say this warning to the person you protect, slowly and calmly: "
+            f"\"FraudPakad warning. {hi} {en}\" Then say this to the caller: \"{roast}\" "
+            f"After that, stay silent. Only if the caller keeps pushing the scam, you may answer with one short witty "
+            f"Hinglish comeback (under 15 words, at most 3 in the whole call) that mocks the scam script. "
+            f"Never threaten, never swear, and never reveal anything about the person you protect.")
 
 
 async def maybe_alert(call: Call) -> int:

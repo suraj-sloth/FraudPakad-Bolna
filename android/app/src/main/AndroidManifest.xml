@@ -6,8 +6,8 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@android:drawable/sym_def_app_icon"
-        android:label="FraudPakad Caller ID"
+        android:icon="@mipmap/ic_launcher"
+        android:label="FraudPakad"
         android:theme="@android:style/Theme.DeviceDefault.Light">
 
         <activity
@@ -32,5 +32,14 @@
         <receiver
             android:name=".ShieldReceiver"
             android:exported="false" />
+
+        <!-- Scam alerts (Firebase data messages) -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

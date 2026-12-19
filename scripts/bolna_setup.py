@@ -6,6 +6,7 @@ Reads .env (BOLNA_API_KEY, PUBLIC_HOST, BOLNA_SECRET). Never prints the key or t
   python scripts/bolna_setup.py numbers               # your Bolna phone numbers and their ids
   python scripts/bolna_setup.py create [--dry-run]    # create the agent, print BOLNA_AGENT_ID
   python scripts/bolna_setup.py link PHONE_NUMBER_ID  # answer that number with the agent (inbound)
+  python scripts/bolna_setup.py update                # push bolna/agent_prompt.md + settings to the existing agent
   python scripts/bolna_setup.py create-otp            # the small agent that reads sign-in codes, print BOLNA_OTP_AGENT_ID
   python scripts/bolna_setup.py tool-json             # the custom function JSON to paste in the dashboard
 
@@ -165,6 +166,10 @@ def main(argv: list[str]) -> None:
         need("BOLNA_API_KEY")
         out = call("POST", "/v2/agent", json=body).json()
         print(f"Created. Add to .env:  BOLNA_AGENT_ID={out.get('agent_id')}")
+    elif cmd == "update":
+        need("BOLNA_API_KEY", "BOLNA_AGENT_ID", "PUBLIC_HOST", "BOLNA_SECRET")
+        call("PUT", f"/v2/agent/{AGENT_ID}", json=agent_body())
+        print("Updated the agent's prompt, tool and settings from this repo.")
     elif cmd == "create-otp":
         body = otp_agent_body()
         if "--dry-run" in argv:

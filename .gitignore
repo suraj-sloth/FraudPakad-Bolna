@@ -13,3 +13,6 @@ android/app/build/
 android/local.properties
 *.apk
 vapid_private.pem
+fcm_service_account.json
+android/app/google-services.json
+google-services.json

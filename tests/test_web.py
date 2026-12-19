@@ -57,7 +57,7 @@ def test_tool_scam_report_alerts_family_and_tells_agent_to_warn(papa_watched, se
     r = client.post("/bolna/tool/report", json=report(), headers=AUTH)
     out = r.json()
     assert r.status_code == 200 and out["risk"] == "scam" and out["family_alerted"] == 1
-    assert "speak this warning out loud" in out["instruction"]
+    assert "say this warning" in out["instruction"]
     assert server.CALLS["CALL1"].caller == PAPA
     alert = [p["text"] for m, p in sent if m == "sendMessage" and p["chat_id"] == "2"][-1]
     assert "FRAUDPAKAD ALERT" in alert and "• demands money" in alert

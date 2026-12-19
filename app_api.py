@@ -8,8 +8,9 @@ reserves call audio for system apps), so it does three things around the Bolna a
 When the Bolna agent confirms a scam on a shielded call, the caller's number is added to the shared list,
 so every other user's phone flags it from then on.
 
-Pairing: the user taps "Get a code for the app" on the PWA dashboard (or /app in Telegram) and types the
-6-digit code into the app; the app gets a device token.
+It is also the whole FraudPakad app: phone sign-in (FraudPakad calls and reads a code; /auth/otp/start then
+/api/app/login), the numbers you protect, Shield, and alerts by Firebase push (fcm.py).
+Each signed-in phone gets its own device token, stored hashed. Pairing with a dashboard code still works.
 """
 import hashlib
 import secrets
@@ -21,6 +22,7 @@ from fastapi.responses import JSONResponse
 
 import accounts
 import config
+import fcm
 
 router = APIRouter()
 PAIR_CODES: dict[str, tuple[int, float]] = {}  # code -> (chat_id, expires)
@@ -56,13 +58,34 @@ def pair_code(chat_id: int) -> str:
     return code
 
 
-def device_user(request: Request) -> int | None:
+def device(request: Request) -> tuple[int, str] | None:
+    """(account id, token hash) for the app's Bearer token."""
     token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
     if not token:
         return None
+    h = _hash(token)
     with closing(accounts.db()) as c:
-        row = c.execute("SELECT chat_id FROM devices WHERE token_hash=?", (_hash(token),)).fetchone()
-    return row["chat_id"] if row else None
+        row = c.execute("SELECT chat_id FROM devices WHERE token_hash=?", (h,)).fetchone()
+    return (row["chat_id"], h) if row else None
+
+
+def device_user(request: Request) -> int | None:
+    d = device(request)
+    return d[0] if d else None
+
+
+def issue_device_token(chat_id: int) -> str:
+    token = secrets.token_urlsafe(32)
+    with closing(accounts.db()) as c, c:
+        c.execute("INSERT INTO devices(token_hash, chat_id, created) VALUES (?,?,?)", (_hash(token), chat_id, time.time()))
+    return token
+
+
+def account_json(chat_id: int) -> dict:
+    u = accounts.get_user(chat_id)
+    return {"name": (u["name"] if u else "") or "", "phone": (u["phone"] if u else "") or "",
+            "watches": [{"phone": w["phone"], "label": w["label"]} for w in accounts.list_watches(chat_id)],
+            "fraudpakad_number": config.FRAUD_SHIELD_NUMBER, "push_ready": fcm.enabled()}
 
 
 def scam_info(phone: str) -> dict:
@@ -98,7 +121,7 @@ def on_agent_verdict(protected_phone: str, risk: str, scam_type: str) -> str | N
 
 
 def _unauthorised() -> JSONResponse:
-    return JSONResponse({"error": "link the app first: get a code on your FraudPakad dashboard"}, 401)
+    return JSONResponse({"error": "sign in first"}, 401)
 
 
 async def _body(request: Request) -> dict:
@@ -115,9 +138,7 @@ async def pair(request: Request) -> JSONResponse:
     entry = PAIR_CODES.pop(code, None)
     if not entry or entry[1] < time.time():
         return JSONResponse({"error": "code expired or wrong; get a new one on your FraudPakad dashboard"}, 400)
-    token = secrets.token_urlsafe(32)
-    with closing(accounts.db()) as c, c:
-        c.execute("INSERT INTO devices(token_hash, chat_id, created) VALUES (?,?,?)", (_hash(token), entry[0], time.time()))
+    token = issue_device_token(entry[0])
     u = accounts.get_user(entry[0])
     return JSONResponse({"token": token, "name": (u["name"] if u else "") or "",
                          "phone": (u["phone"] if u else "") or ""})
@@ -156,3 +177,80 @@ async def report(request: Request) -> JSONResponse:
         return JSONResponse({"error": "bad number"}, 400)
     record_scam_number(phone, "", confirmed_by_agent=False)
     return JSONResponse({"ok": True, **scam_info(phone)})
+
+
+# ---------------------------------------------------------------- the app's own account screens
+
+@router.post("/api/app/login")
+async def login(request: Request) -> JSONResponse:
+    """After /auth/otp/start rang the phone: {phone, code, name?} -> a device token for this phone."""
+    import web  # web imports this module
+
+    chat_id, err = web.check_code(await _body(request))
+    if chat_id is None:
+        return JSONResponse({"error": err}, 400)
+    return JSONResponse({"token": issue_device_token(chat_id), **account_json(chat_id)})
+
+
+@router.get("/api/app/me")
+async def me(request: Request) -> JSONResponse:
+    chat_id = device_user(request)
+    if chat_id is None:
+        return _unauthorised()
+    return JSONResponse(account_json(chat_id))
+
+
+@router.post("/api/app/watch")
+async def add_watch(request: Request) -> JSONResponse:
+    chat_id = device_user(request)
+    if chat_id is None:
+        return _unauthorised()
+    data = await _body(request)
+    phone = accounts.normalize_phone(str(data.get("phone", "")))
+    if not phone:
+        return JSONResponse({"error": "That number doesn't look right. Try 98765 43210."}, 400)
+    if len(accounts.list_watches(chat_id)) >= 20:
+        return JSONResponse({"error": "You can protect up to 20 numbers."}, 400)
+    accounts.add_watch(chat_id, phone, str(data.get("label", "")).strip()[:40] or "Family")
+    return JSONResponse(account_json(chat_id))
+
+
+@router.post("/api/app/watch/remove")
+async def remove_watch(request: Request) -> JSONResponse:
+    chat_id = device_user(request)
+    if chat_id is None:
+        return _unauthorised()
+    accounts.remove_watch(chat_id, accounts.normalize_phone(str((await _body(request)).get("phone", ""))) or "")
+    return JSONResponse(account_json(chat_id))
+
+
+@router.post("/api/app/push-token")
+async def push_token(request: Request) -> JSONResponse:
+    d = device(request)
+    if d is None:
+        return _unauthorised()
+    token = str((await _body(request)).get("token", "")).strip()
+    if not (20 <= len(token) <= 4096):
+        return JSONResponse({"error": "bad token"}, 400)
+    fcm.save_token(d[0], token, d[1])
+    return JSONResponse({"ok": True})
+
+
+@router.post("/api/app/test-alert")
+async def test_alert(request: Request) -> JSONResponse:
+    chat_id = device_user(request)
+    if chat_id is None:
+        return _unauthorised()
+    n = await fcm.push_to(chat_id, "🛡️ FraudPakad alerts are on",
+                          "This is how a scam alert will reach you. यही अलर्ट स्कैम कॉल पर आएगा।", "info")
+    return JSONResponse({"ok": n > 0, "devices": n})
+
+
+@router.post("/api/app/logout")
+async def logout(request: Request) -> JSONResponse:
+    d = device(request)
+    if d is not None:
+        fcm.forget_device(d[1])
+        with closing(accounts.db()) as c, c:
+            c.execute("DELETE FROM devices WHERE token_hash=?", (d[1],))
+    return JSONResponse({"ok": True})

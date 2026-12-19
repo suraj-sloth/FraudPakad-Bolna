@@ -27,6 +27,7 @@ from pywebpush import WebPushException, webpush
 import accounts
 import app_api
 import config
+import fcm
 
 log = logging.getLogger("fraudpakad.web")
 router = APIRouter()
@@ -130,27 +131,34 @@ async def otp_start(request: Request) -> JSONResponse:
                          "message": f"FraudPakad is calling {phone}. Answer it and listen for your 6-digit code."})
 
 
-@router.post("/auth/otp/verify")
-async def otp_verify(request: Request) -> Response:
-    data = await _json(request)
+def check_code(data: dict) -> tuple[int | None, str]:
+    """Verify {phone, code, name?}: (account id, "") or (None, error). Shared by the website and the app."""
     phone = accounts.normalize_phone(str(data.get("phone", ""))) or ""
     code = "".join(ch for ch in str(data.get("code", "")) if ch.isdigit())
     entry = OTPS.get(phone)
     if not entry or entry["exp"] < time.time():
         OTPS.pop(phone, None)
-        return JSONResponse({"error": "That code expired. Ask for a new call."}, 400)
+        return None, "That code expired. Ask for a new call."
     entry["tries"] += 1
     if not hmac.compare_digest(entry["hash"], _hash(code, phone)):
         if entry["tries"] >= OTP_MAX_TRIES:
             OTPS.pop(phone, None)
-            return JSONResponse({"error": "Too many wrong codes. Ask for a new call."}, 400)
-        return JSONResponse({"error": "Wrong code. Check the digits and try again."}, 400)
+            return None, "Too many wrong codes. Ask for a new call."
+        return None, "Wrong code. Check the digits and try again."
     OTPS.pop(phone, None)
     chat_id = account_for_phone(phone)
     name = str(data.get("name", "")).strip()[:40]
     if name:
         u = accounts.get_user(chat_id)
         accounts.upsert_user(chat_id, name, u["username"] if u else None)
+    return chat_id, ""
+
+
+@router.post("/auth/otp/verify")
+async def otp_verify(request: Request) -> Response:
+    chat_id, err = check_code(await _json(request))
+    if chat_id is None:
+        return JSONResponse({"error": err}, 400)
     resp = JSONResponse({"ok": True, "redirect": "/me"})
     resp.set_cookie(accounts.COOKIE, accounts.make_session(chat_id), max_age=30 * 86400, httponly=True,
                     secure=True, samesite="lax")
@@ -221,10 +229,13 @@ async def push_to(chat_id: int, title: str, body: str, url: str = "/me") -> int:
 
 
 async def notify(chat_id: str | int, text: str, **extra) -> None:
-    """Every alert goes through here: Web Push to the user's devices, plus Telegram if it's enabled."""
+    """Every alert goes through here: the Android app (FCM), Web Push, plus Telegram if it's enabled."""
     title, _, body = text.partition("\n")
+    title, body = title.strip(), body.strip() or title.strip()
+    kind = "alert" if ("ALERT" in title or title.startswith(("🔴", "🟡"))) else "info"
     await asyncio.gather(
-        push_to(int(chat_id), title.strip(), body.strip() or title.strip()),
+        fcm.push_to(int(chat_id), title, body, kind),
+        push_to(int(chat_id), title, body),
         accounts.tg_send(chat_id, text, **extra),
     )
 

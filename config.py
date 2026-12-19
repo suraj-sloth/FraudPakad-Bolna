@@ -30,6 +30,8 @@ OTP_CALLS_PER_HOUR_TOTAL = int(os.getenv("OTP_CALLS_PER_HOUR_TOTAL", "30"))
 
 # Web Push (PWA alerts). The key file is created on first start if missing; keep it, or subscriptions break.
 VAPID_KEY_FILE = os.getenv("VAPID_KEY_FILE", "vapid_private.pem")
+# Firebase service account JSON (Project settings → Service accounts → Generate new private key). Secret.
+FCM_SERVICE_ACCOUNT_FILE = os.getenv("FCM_SERVICE_ACCOUNT_FILE", "fcm_service_account.json")
 
 # Telegram is optional now (the PWA replaces it). Set ENABLE_TELEGRAM=true and a token to keep the bot.
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")

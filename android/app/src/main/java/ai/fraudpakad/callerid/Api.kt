@@ -6,23 +6,28 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** Settings kept on the phone: the FraudPakad server, this device's token, and the auto-block switch. */
+/** Settings kept on the phone: the FraudPakad server, this phone's sign-in token, and the auto-block switch. */
 object Prefs {
     private fun p(c: Context) = c.getSharedPreferences("fraudpakad", Context.MODE_PRIVATE)
 
-    fun server(c: Context): String = p(c).getString("server", "") ?: ""
+    fun server(c: Context): String = p(c).getString("server", "").orEmpty().ifEmpty { BuildConfig.SERVER_URL }
     fun token(c: Context): String = p(c).getString("token", "") ?: ""
     fun name(c: Context): String = p(c).getString("name", "") ?: ""
-    fun paired(c: Context): Boolean = server(c).isNotEmpty() && token(c).isNotEmpty()
+    fun signedIn(c: Context): Boolean = server(c).isNotEmpty() && token(c).isNotEmpty()
+    fun paired(c: Context): Boolean = signedIn(c)
     fun autoBlock(c: Context): Boolean = p(c).getBoolean("auto_block", false)
 
-    fun savePairing(c: Context, server: String, token: String, name: String) =
-        p(c).edit().putString("server", server).putString("token", token).putString("name", name).apply()
+    fun setServer(c: Context, server: String) = p(c).edit().putString("server", server.trimEnd('/')).apply()
+
+    fun saveLogin(c: Context, token: String, name: String) =
+        p(c).edit().putString("token", token).putString("name", name).apply()
+
+    fun signOut(c: Context) = p(c).edit().remove("token").remove("name").apply()
 
     fun setAutoBlock(c: Context, on: Boolean) = p(c).edit().putBoolean("auto_block", on).apply()
 }
 
-/** Tiny JSON-over-HTTPS client for the FraudPakad app API (no third-party libraries). Call off the main thread. */
+/** Tiny JSON-over-HTTPS client for the FraudPakad app API. Call off the main thread. */
 object Api {
     class Result(val code: Int, val json: JSONObject) {
         val ok get() = code in 200..299
@@ -35,7 +40,7 @@ object Api {
         method: String,
         path: String,
         body: JSONObject? = null,
-        timeoutMs: Int = 8000,
+        timeoutMs: Int = 10000,
         server: String = Prefs.server(c),
     ): Result {
         val conn = URL(server.trimEnd('/') + path).openConnection() as HttpURLConnection

@@ -587,6 +587,13 @@ async def landing(request: Request) -> Response:
 They scare you, keep you on the line and rush you to pay. Tap <b>Shield</b> and merge FraudPakad into the call: our voice agent listens,
 spots the scam script, <b>says the warning out loud on the call</b>, and alerts <b>your family</b> in seconds.</p>
 
+<section class="card" aria-labelledby="get-h">
+<h2 id="get-h" style="margin-top:0">Get the Android app</h2>
+<p>Sign in with your phone, add the people you protect, and tap <b>🛡️ Shield</b> on any unknown call. Scam alerts come straight to your phone.</p>
+<p><a class="btn" href="https://github.com/suraj-sloth/FraudPakad-Bolna/releases/tag/apk-latest">⬇️ Download FraudPakad for Android</a></p>
+<p class="muted">Android 10 or newer. Open the APK and allow installs from your browser when asked. No Android phone? Use the website below.</p>
+</section>
+
 <section class="card" id="signin" aria-labelledby="signin-h">
 <h2 id="signin-h" style="margin-top:0">Sign in with your phone</h2>
 <p class="muted">No password, no SMS. FraudPakad calls you and reads out a 6-digit code. That's also how you'll recognise our voice.</p>

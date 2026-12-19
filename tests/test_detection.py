@@ -66,7 +66,7 @@ def test_instruction_tells_agent_to_speak_only_at_scam(family):
     assert "Say nothing" in server.instruction_for(call, 1)
     call.verdict = make_verdict("scam")
     say = server.instruction_for(call, 1)
-    assert "speak this warning out loud ONCE" in say
+    assert "ONCE: first say this warning" in say
     assert "पैसे न दें" in say and "Call 1930" in say
     assert "1 family member" in say
     call.verdict = None

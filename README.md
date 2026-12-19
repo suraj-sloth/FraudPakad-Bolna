@@ -44,9 +44,17 @@ add your parents, turn on alerts, and tap **🛡️ Shield** when a call feels w
      and the tool's reply tells the agent to **speak the warning on the call**, in Hindi and English.
    - **Call ends:** Bolna's webhook tells us, and the family gets a summary and a reminder to call **1930** if money was sent.
 
-## Android app: FraudPakad Caller ID
+## The Android app (the main app)
 
-A Truecaller-style caller ID app in [`android/`](android/).
+One app in [`android/`](android/), with no website needed:
+
+- **Sign in with your phone.** FraudPakad calls you and reads out a 6-digit code.
+- **🛡️ Shield my call:** one big button. FraudPakad calls you, you tap **Merge**.
+- **Numbers you protect:** add Papa and Mummy, and you get **scam alerts as push notifications** (Firebase Cloud Messaging) the moment the agent flags their call.
+- **Caller ID for unknown numbers**, below.
+- **On the call, the agent speaks up:** first the warning in Hindi and English, then one witty line aimed at the scammer.
+  If the scammer keeps pushing, it can answer with up to 3 short comebacks, e.g. *"CBI ka office WhatsApp pe chalta hai? Bhai, budget cut ho gaya kya?"*
+  It mocks only the scam script, never the person it protects.
 
 - **Every unknown incoming call is checked** against the numbers FraudPakad has caught, before the phone rings.
   This uses Android's call-screening role, the one Truecaller uses.
@@ -59,9 +67,17 @@ A Truecaller-style caller ID app in [`android/`](android/).
   So FraudPakad joins as a call participant, through the Bolna agent, instead of spying on the call.
 - **Setup:**
   1. Install the APK from the [`apk-latest` release](https://github.com/suraj-sloth/FraudPakad-Bolna/releases/tag/apk-latest). GitHub Actions builds it on every push.
-  2. On the PWA dashboard, tap **Get a code for the app**, and type the server address and the 6-digit code into the app.
-  3. Make FraudPakad your caller ID & spam app.
-- **Server API:** `app_api.py`. Pairing gives each device its own token, stored hashed. The endpoints are `/api/app/lookup`, `/api/app/shield` and `/api/app/report`.
+  2. Sign in with your phone in the app.
+  3. Make FraudPakad your caller ID & spam app, and allow notifications.
+- **Push alerts setup (for your own server):** create a free Firebase project and add an Android app with the package `ai.fraudpakad.callerid`.
+  - Put its `google-services.json` in the `GOOGLE_SERVICES_JSON` repo secret; CI writes it into the build.
+  - Put a service account key on the server as `fcm_service_account.json`.
+  - Neither file is ever committed. `fcm.py` signs the Google OAuth token itself, so no Google SDK is needed.
+  - Set the repo variable `FRAUDPAKAD_SERVER` to your `https://` host.
+- **Server API:** `app_api.py`. Each signed-in phone gets its own token, stored hashed.
+  - Sign-in: `/auth/otp/start`, then `/api/app/login`.
+  - Account and numbers: `/api/app/me`, `/api/app/watch`, `/api/app/push-token`.
+  - Calls: `/api/app/shield`, `/api/app/lookup`, `/api/app/report`.
 
 ## Protecting a parent (2 minutes)
 
