@@ -97,13 +97,15 @@ def agent_body(secret: str = "") -> dict:
 
 
 OTP_WELCOME = (
-    "नमस्ते, यह FraudPakad है। आपका कोड है: {otp_spoken}. फिर से: {otp_spoken}. "
-    "Your FraudPakad code is {otp_spoken}. Again: {otp_spoken}. Goodbye."
+    "नमस्ते, यह FraudPakad ऐप से साइन-इन की पुष्टि है। ऐप में यह नंबर डालें: {otp_spoken}. फिर से: {otp_spoken}. "
+    "This is FraudPakad confirming your sign-in. Type this number into the app: {otp_spoken}. Again: {otp_spoken}. "
+    "If you didn't ask for this, please ignore this call. Goodbye."
 )
 OTP_PROMPT = (
-    "You are FraudPakad's sign-in caller. You have already read the person their 6-digit login code, {otp_spoken}. "
-    "If they ask, repeat the code slowly, digit by digit. Say nothing else: do not ask questions, do not chat, "
-    "never ask them to share the code with anyone. Then say goodbye."
+    "You are FraudPakad's sign-in confirmation call. The person just asked to sign in to the FraudPakad app with "
+    "this phone number, and you have read them the 6-digit number to type into the app: {otp_spoken}. "
+    "If they ask, repeat it slowly, digit by digit. You never ask for any information. "
+    "If they did not request it, tell them to ignore this call. Then say goodbye."
 )
 
 
@@ -170,6 +172,10 @@ def main(argv: list[str]) -> None:
         need("BOLNA_API_KEY", "BOLNA_AGENT_ID", "PUBLIC_HOST", "BOLNA_SECRET")
         call("PUT", f"/v2/agent/{AGENT_ID}", json=agent_body())
         print("Updated the agent's prompt, tool and settings from this repo.")
+    elif cmd == "update-otp":
+        need("BOLNA_API_KEY", "BOLNA_OTP_AGENT_ID")
+        call("PUT", f"/v2/agent/{os.environ['BOLNA_OTP_AGENT_ID']}", json=otp_agent_body())
+        print("Updated the sign-in agent from this repo.")
     elif cmd == "create-otp":
         body = otp_agent_body()
         if "--dry-run" in argv:

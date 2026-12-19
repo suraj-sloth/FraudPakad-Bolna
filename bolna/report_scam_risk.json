@@ -1,6 +1,6 @@
 {
   "name": "report_scam_risk",
-  "description": "Call this the moment the conversation turns suspicious, and again when it becomes a clear scam: someone claiming to be police, CBI, ED, customs, TRAI, RBI, a bank, a courier or a family member in trouble, combined with threats, urgency, secrecy, or a request for money, UPI transfer, OTP, PIN, remote-access apps or screen sharing. It alerts the protected person's family on Telegram and tells you what to say. Never call it for an ordinary conversation, and never twice at the same risk level.",
+  "description": "Call this when the conversation shows warning signs of fraud, and again when it is clearly fraud: a caller claiming to be an official, a bank, a courier or a relative in trouble, together with threats, urgency, secrecy, or a request for a payment, a one-time password, card details or a screen-sharing app. It notifies the account holder's family and tells you what to say. Never call it for an ordinary conversation, and never twice at the same level.",
   "pre_call_message": "",
   "parameters": {
     "type": "object",
@@ -11,11 +11,11 @@
           "suspicious",
           "scam"
         ],
-        "description": "suspicious = warning signs, not conclusive yet; scam = clear scam script or a pressured request for money, OTP or remote access"
+        "description": "suspicious = warning signs, not conclusive yet; scam = clear fraud pattern or a pressured request for money, codes or remote access"
       },
       "scam_type": {
         "type": "string",
-        "description": "Short label, e.g. Digital arrest (fake CBI)"
+        "description": "Short label, e.g. Fake police call"
       },
       "red_flags": {
         "type": "string",
@@ -33,9 +33,9 @@
         "type": "string",
         "description": "The same advice in English"
       },
-      "scammer_roast": {
+      "witty_line": {
         "type": "string",
-        "description": "One witty Hinglish line mocking the scammer's script (never the victim)"
+        "description": "One light-hearted, polite Hinglish line telling the caller the trick has been recognised"
       },
       "from_number": {
         "type": "string",
@@ -72,7 +72,7 @@
       "relative_summary": "%(relative_summary)s",
       "victim_advice_hi": "%(victim_advice_hi)s",
       "victim_advice_en": "%(victim_advice_en)s",
-      "scammer_roast": "%(scammer_roast)s",
+      "witty_line": "%(witty_line)s",
       "from_number": "%(from_number)s",
       "to_number": "%(to_number)s",
       "call_sid": "%(call_sid)s"

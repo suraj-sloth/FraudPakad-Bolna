@@ -180,12 +180,12 @@ def instruction_for(call: Call, family: int) -> str:
         return f"Recorded as suspicious. {told} Say nothing. Stay silent and keep listening."
     hi = v.victim_advice_hi or "यह फ्रॉड कॉल लग रही है। पैसे या OTP न दें, फ़ोन काट दें।"
     en = v.victim_advice_en or "This looks like a scam. Do not pay or share any OTP. Hang up now."
-    roast = v.scammer_roast or "Arre bhai, yeh script bahut purani ho gayi. FraudPakad sab sun raha hai."
+    roast = v.scammer_roast or "Sir, yeh trick pehchaan li gayi hai. FraudPakad sun raha hai. Dhanyavaad."
     return (f"Scam confirmed. {told} Now, ONCE: first say this warning to the person you protect, slowly and calmly: "
             f"\"FraudPakad warning. {hi} {en}\" Then say this to the caller: \"{roast}\" "
             f"After that, stay silent. Only if the caller keeps pushing the scam, you may answer with one short witty "
-            f"Hinglish comeback (under 15 words, at most 3 in the whole call) that mocks the scam script. "
-            f"Never threaten, never swear, and never reveal anything about the person you protect.")
+            f"Hinglish line (under 15 words, at most 3 in the whole call) making clear the trick has been recognised. "
+            f"Stay polite: never threaten, never swear, and never reveal anything about the person you protect.")
 
 
 async def maybe_alert(call: Call) -> int:
@@ -286,6 +286,8 @@ async def read_body(request: Request) -> dict:
 async def report(data: dict) -> tuple[dict, Call | None]:
     """Shared by the Bolna tool and /api/simulate."""
     try:
+        if data.get("witty_line") and not data.get("scammer_roast"):
+            data = {**data, "scammer_roast": data["witty_line"]}  # the tool's parameter name for it
         verdict = Verdict.model_validate({k: data.get(k) for k in Verdict.model_fields if data.get(k) is not None})
     except ValueError as e:
         return {"ok": False, "error": f"bad report: {e}"}, None

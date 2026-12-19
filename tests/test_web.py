@@ -28,7 +28,7 @@ def report(risk="scam", **extra):
     return {
         "risk": risk, "scam_type": "Digital arrest (fake CBI)", "red_flags": "claims CBI ; demands money ; secrecy",
         "relative_summary": "Caller says he is CBI and wants Rs 50,000.", "victim_advice_hi": "फ़ोन काटें।",
-        "victim_advice_en": "Hang up.", "scammer_roast": "CBI on UPI? Update the script.",
+        "victim_advice_en": "Hang up.", "witty_line": "CBI on UPI? Update the script.",
         "from_number": PAPA, "to_number": BOLNA_NUMBER, "call_sid": "CALL1", **extra,
     }
 

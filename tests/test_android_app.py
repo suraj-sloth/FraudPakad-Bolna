@@ -181,7 +181,7 @@ def test_scam_reply_has_warning_then_roast_then_limited_comebacks():
     assert text.index("FraudPakad warning") < text.index("CBI WhatsApp pe?")
     assert "at most 3" in text and "never swear" in text.lower()
     call.verdict = make_verdict("scam", roast="")
-    assert "FraudPakad sab sun raha hai" in server.instruction_for(call, 0)
+    assert "FraudPakad sun raha hai" in server.instruction_for(call, 0)
 
 
 def test_suspicious_stays_silent():
