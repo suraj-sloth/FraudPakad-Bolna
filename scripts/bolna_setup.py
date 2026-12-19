@@ -72,9 +72,9 @@ def agent_body(secret: str = "") -> dict:
                         "stream": True, "buffer_size": 250, "audio_format": "wav",
                     },
                     "transcriber": {
-                        "provider": os.getenv("BOLNA_STT_PROVIDER", "deepgram"),
-                        "model": os.getenv("BOLNA_STT_MODEL", "nova-3"),
-                        "language": os.getenv("BOLNA_STT_LANGUAGE", "multi"),
+                        "provider": os.getenv("BOLNA_STT_PROVIDER", "sarvam"),
+                        "model": os.getenv("BOLNA_STT_MODEL", "saaras:v4"),
+                        "language": os.getenv("BOLNA_STT_LANGUAGE", "hi"),
                         "stream": True, "endpointing": 400,
                     },
                     "input": {"provider": os.getenv("BOLNA_TELEPHONY", "plivo"), "format": "wav"},
